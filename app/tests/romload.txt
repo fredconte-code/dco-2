@@ -1,0 +1,72 @@
+# The ROM loader (ui/romload.c, web/romsysex.mjs): build/sim tests/romload.txt OUT_DIR, after
+# node tests/rom_frames.mjs build/test-out (the frames, with a stand-in OS ROM: no Roland data). A build without the
+# developer's ROM starts with none: it plays its own tables, the build's bank A
+wait 100
+expect rom 0
+expect rom_flash 0
+expect program 11
+expectname Aurora
+key 12 100
+wav own.wav
+wait 400
+wavstop
+expect peak_db_min -40
+key 12 0
+wait 300
+sysexfile build/test-out/rom-status.syx
+expect rl_code 0
+# a load cut short leaves no ROM in the flash (the head is written last)
+sysexfile build/test-out/rom-cut.syx
+reboot
+expect rom_flash 0
+# a lost chunk is refused, and the load can start again
+sysexfile build/test-out/rom-skip.syx
+expect rl_code 2
+# a CRC that does not match: refused, nothing loaded
+sysexfile build/test-out/rom-badcrc.syx
+expect rl_code 4
+expect rom_flash 0
+# an image without the JU-2's tables: refused
+sysexfile build/test-out/rom-notju2.syx
+expect rl_code 5
+expect rom_flash 0
+# a whole load: playing it at once, and after a restart
+sysexfile build/test-out/rom-ok.syx
+expect rl_code 0
+expect rom 1
+expect rom_flash 1
+expect program 11
+expectname STAND IN
+# bank B (MIDI bank select 1, program 0) keeps the build's tones, A holds the ROM's; then back to A
+midi B0 00 01
+midi C0 00 00
+wait 50
+expect bank 1
+expectname Horizon
+midi B0 00 00
+midi C0 00 00
+wait 50
+expectname STAND IN
+key 12 100
+wav romload.wav
+wait 400
+wavstop
+expect peak_db_min -40
+key 12 0
+reboot
+expect rom_flash 1
+# removed: its own tables again, and after a restart
+sysexfile build/test-out/rom-remove.syx
+expect rl_code 0
+expect rom_flash 0
+expect rom 0
+expectname Aurora
+reboot
+expect rom_flash 0
+# loaded again
+sysexfile build/test-out/rom-ok.syx
+expect rom_flash 1
+# a damaged byte: the CRC no longer matches, so the ROM is not played
+flashpoke 0x2000 5A
+reboot
+expect rom_flash 0

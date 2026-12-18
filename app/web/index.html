@@ -1,0 +1,200 @@
+<!DOCTYPE html>
+<!-- Copyright (c) 2026 Conte Audio Lab -->
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>DCO-2 for the M-VAVE FM-1</title>
+<meta name="description" content="DCO-2: a six-voice DCO synthesizer for the M-VAVE FM-1, with eight banks of tones. Edit it from its panel, install its banks, load the OS ROM of your own Alpha Juno-2, keep your tones.">
+<link rel="icon" href="icon.svg" type="image/svg+xml">
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<!-- the page's own bar, over the instrument: its pages and the link to the FM-1 -->
+<nav class="bar">
+  <div class="tabs" role="tablist">
+    <button role="tab" data-tab="editor" aria-selected="true">Editor</button>
+    <button role="tab" data-tab="rom" aria-selected="false">ROM</button>
+    <button role="tab" data-tab="tones" aria-selected="false">Tones</button>
+    <button role="tab" data-tab="banks" aria-selected="false">Banks</button>
+    <button role="tab" data-tab="link" aria-selected="false">Link</button>
+    <button role="tab" data-tab="install" aria-selected="false">Install</button>
+  </div>
+  <a class="by" href="https://www.conteaudiolab.com" target="_blank" rel="noopener">Conte Audio Lab <span>&middot; www.conteaudiolab.com</span></a>
+  <div class="link">
+    <select id="keyboard" aria-label="MIDI keyboard to play the FM-1 from, through this page" title="A MIDI keyboard on this computer, played through the page">
+      <option value="">No keyboard</option>
+    </select>
+    <span class="lamp" id="lamp"></span>
+    <span id="link-text">Not connected</span>
+    <button class="btn" id="connect">Connect</button>
+  </div>
+</nav>
+
+<!-- the instrument: the owner's drawing (panel.jpg, by tools/panel_art.py), its moving parts over it where the
+     drawing has them (app.mjs, from layout.mjs), scaled to the window -->
+<div class="fit" id="fit">
+<div class="stage" id="stage">
+  <img class="art" src="panel.jpg" width="2680" height="1370" alt="DCO-2's panel: the dial, the display, the group, bank and number keys, and the DCO, HPF, VCF, VCA, LFO, envelope and chorus sections">
+  <div class="layer">
+    <!-- the editor: the drawing's controls, live -->
+    <section class="tab" id="tab-editor">
+      <canvas id="lcd" width="956" height="196" aria-label="The display: the tone, the parameter and its value"></canvas>
+    </section>
+
+    <!-- the ROM: the player's own Alpha Juno-2 OS ROM, checked here, sent to the flash -->
+    <section class="tab sheet" id="tab-rom" hidden><div class="page">
+      <div>
+        <h2>Load the OS ROM of your own Alpha Juno-2</h2>
+        <p>DCO-2 plays tables of its own and its eight banks out of the box. To play with a real Alpha Juno-2's tables
+          and its 64 presets, pick the OS ROM image of your own unit (16 KiB, OS 2.4 or 2.5). It
+          stays on this computer until you press Load; then it goes over USB into the FM-1's flash, checked byte by
+          byte.</p>
+        <label class="drop" id="drop">
+          <input type="file" id="rom-files" accept=".bin,.rom,.BIN,.ROM">
+          <span>Drop the OS ROM file here, or click to pick it</span>
+        </label>
+        <table class="files" id="rom-table"><tbody></tbody></table>
+        <div class="actions">
+          <button class="btn" id="rom-load" disabled>Load into the FM-1</button>
+          <div class="progress"><div id="rom-bar"></div></div>
+          <span id="rom-status" class="status"></span>
+        </div>
+        <p class="fine">The FM-1 stops sounding while it loads (a few seconds) and plays with the ROM at once: its
+          presets in group A, the built-in banks in B to H. If the cable comes out, nothing is lost: load again.</p>
+        <div class="actions">
+          <button class="btn" id="rom-remove">Remove the ROM from the FM-1</button>
+          <span id="rom-remove-status" class="status"></span>
+        </div>
+        <p class="fine">Back to DCO-2's own tables. Your tones stay; load the ROM again any time.</p>
+      </div>
+    </div></section>
+
+    <!-- tones in and out: the MKS-50's APR and bulk dump -->
+    <section class="tab sheet" id="tab-tones" hidden><div class="page two">
+      <div>
+        <h2>Send tones</h2>
+        <p>A <code>.syx</code> file of Alpha Juno or MKS-50 tones: single tones (APR) or a bulk dump of a whole
+          bank. One tone goes to the edit buffer; more are written into the group you choose, from 11 on.</p>
+        <label class="drop small-drop" id="syx-drop">
+          <input type="file" id="syx-file" accept=".syx,.SYX">
+          <span id="syx-name">Pick a .syx</span>
+        </label>
+        <div class="actions">
+          <select id="syx-bank" aria-label="Group to write to"></select>
+          <button class="btn" id="syx-send" disabled>Send</button>
+          <span id="syx-status" class="status"></span>
+        </div>
+      </div>
+      <div>
+        <h2>Back up a group</h2>
+        <p>Reads the 64 tones of a group, one by one, and saves them as a bulk dump (<code>.syx</code>) you can
+          send back later, here or to an Alpha Juno or an MKS-50.</p>
+        <div class="actions">
+          <select id="bak-bank" aria-label="Group to back up"></select>
+          <button class="btn" id="bak-go">Back up</button>
+          <span id="bak-status" class="status"></span>
+        </div>
+      </div>
+    </div></section>
+
+    <!-- DCO-2's own banks, any of them into any group -->
+    <section class="tab sheet" id="tab-banks" hidden><div class="page">
+      <div>
+        <h2>DCO-2 banks</h2>
+        <p>Eight banks of 64 tones each, all built in (GLOBAL's RESTORE BANK brings one back). Install any of them
+          into any group, A to H. The group you write over is replaced: back it up first if it holds your own tones.</p>
+        <div class="banklist" id="banklist"></div>
+        <div class="actions">
+          <select id="kit-target" aria-label="Group to install into"></select>
+          <button class="btn" id="kit-go" disabled>Install</button>
+          <span id="kit-status" class="status"></span>
+        </div>
+        <ol class="names" id="kit-names"></ol>
+      </div>
+    </div></section>
+
+    <!-- Ableton Link: the FM-1's Wi-Fi network (wifi.mjs), joined over USB -->
+    <section class="tab sheet" id="tab-link" hidden><div class="page two">
+      <div>
+        <h2>Wi-Fi network</h2>
+        <p>DCO-2 follows Ableton Link over Wi-Fi. Pick the network your computer is on (2.4 GHz, WPA2) and
+          type its password: it goes over USB to the FM-1, which keeps the network and joins it on its own from then
+          on.</p>
+        <div class="actions">
+          <span id="wifi-state" class="status">Not asked yet</span>
+          <button class="btn" id="wifi-refresh">Refresh</button>
+        </div>
+        <div class="actions">
+          <button class="btn" id="wifi-scan">Look for networks</button>
+          <select id="wifi-found" aria-label="Networks the FM-1 found"><option value="">No scan yet</option></select>
+        </div>
+        <div class="actions">
+          <input class="field" id="wifi-ssid" type="text" autocomplete="off" spellcheck="false" maxlength="32"
+            placeholder="Network name" aria-label="Network name">
+          <input class="field" id="wifi-pass" type="password" autocomplete="off" maxlength="63"
+            placeholder="Password" aria-label="Password">
+          <button class="btn" id="wifi-join">Join</button>
+        </div>
+        <span id="wifi-status" class="status"></span>
+        <h2 class="gap">Networks kept</h2>
+        <ul class="kept" id="wifi-kept"><li class="fine">None yet</li></ul>
+        <p class="fine">The FM-1 keeps up to four networks, the most recent first, and joins the one it finds. It keeps
+          the key made from the password, not the password; this page sends it nowhere but to the FM-1.</p>
+      </div>
+      <div>
+        <h2>Playing with Link</h2>
+        <ol>
+          <li>Join the network here, once.</li>
+          <li>On the FM-1, GLOBAL: ABLETON LINK on. It says SEARCHING, CONNECTING, then ON or how many peers it
+            follows; with peers, the tempo is the session's (ARP and SEQ show LINK).</li>
+          <li>In Live (or any Link app on the same network), turn Link on. The arpeggiator and the sequencer play on
+            the session's beat; with Start Stop Sync on in Live, its start and stop start and stop the sequencer.</li>
+        </ol>
+        <p>If it fails, the FM-1 says why on its display (a wrong password, the network not found). The FM-1 joins
+          2.4 GHz WPA2 networks: not 5 GHz ones, open ones or WPA3-only ones. A router with both bands needs its
+          2.4 GHz one on, and the computer on the same network.
+          On a Mac, the firewall must let Live take incoming connections, or Live never sees the FM-1.</p>
+        <p class="fine">DCO-2 times its notes for its own output, as Link asks of every app. A computer whose
+          speakers lag more than it reports (a MacBook's own, by about 10 ms) plays its side a little late; through
+          an audio interface or wired headphones the two meet.</p>
+      </div>
+    </div></section>
+
+    <!-- installing the firmware -->
+    <section class="tab sheet" id="tab-install" hidden><div class="page two">
+      <div>
+        <h2>Install DCO-2</h2>
+        <ol>
+          <li>Download the newest <code>.fwsc</code> from the
+            <a href="https://github.com/fredconte-code/dco-2/releases/latest">releases</a>.</li>
+          <li>Install it from <a href="https://thefirmwarehub.com/">The Firmware Hub</a> in Chrome or Edge (one
+            click, once it is listed), or with fm1-base's installer.</li>
+          <li>The FM-1 plays at once, on DCO-2's own tables and its eight banks. For an Alpha Juno-2's own, load
+            your OS ROM on the ROM page.</li>
+        </ol>
+        <p>To go back, install M-VAVE's own firmware (V15) from the hub the same way.</p>
+        <p>A MIDI keyboard plugged into this computer plays the FM-1 through the page while it is open: pick it
+          over the panel. OCT TRANSPOSE and KEY TRANSPOSE act on it and on the FM-1's own keys; CHORD MEMORY on it. (The FM-1 cannot host a
+          keyboard on its own USB port.)</p>
+      </div>
+      <div>
+        <h2>What it is</h2>
+        <p>Six voices of a DCO after the Alpha Juno-2's: pulse, sawtooth and its PWM variants, sub-oscillator and
+          noise, the OS's envelopes, LFO, chorus and pitch arithmetic run as the original's, and models of its
+          filter and VCA. The panel's 36 parameters, numbered as the original's, on the FM-1's screen.</p>
+        <p>Eight banks of 64 tones, an
+          arpeggiator, a Euclidean sequencer and chord mode. This page edits every parameter and follows the panel as
+          you play.</p>
+        <p>Open source (GPL-3.0), built on <a href="https://github.com/charlesvestal/fm1-base">fm1-base</a>.
+          Not affiliated with Roland or M-VAVE; Alpha Juno is Roland's name for its synthesizer.</p>
+        <p class="fine">Web MIDI needs Chrome or Edge. This page sends nothing anywhere but to your FM-1.</p>
+      </div>
+    </div></section>
+  </div>
+</div>
+</div>
+<p class="source"><a href="https://github.com/fredconte-code/dco-2">Source</a></p>
+<script type="module" src="app.mjs"></script>
+</body>
+</html>

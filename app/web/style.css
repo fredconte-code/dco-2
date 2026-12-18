@@ -1,0 +1,153 @@
+/* Copyright (c) 2026 Conte Audio Lab */
+/* DCO-2's page: the owner's drawing of the panel (panel.jpg) with its moving parts over it (parts/), scaled to the
+ * window (app.mjs fit); the stage is the drawing's 2680 x 1370 px, the layer its own coordinates (layout.mjs).
+ * Lettering as the panel's: Helvetica. */
+
+:root {
+  --room: #232324;
+  --panel: #19191a;
+  --line: #3a3a3c;
+  --silk: #e6e6e8;
+  --silk-dim: #a4a4a8;
+  --key-top: #b4b4b6;
+  --key-foot: #828284;
+  --red: #ff3a2c;
+  --amber: #f4b854;
+  --lcd: #f0c86e;
+  --sans: "Helvetica Neue", Helvetica, Arial, sans-serif;
+}
+
+* { box-sizing: border-box; }
+html { background: var(--room); color: var(--silk); font: 15px/1.45 var(--sans); }
+body { margin: 0; padding: 0 0 24px; min-height: 100vh;
+  background: radial-gradient(ellipse at 50% 30%, #303031, var(--room) 70%); }
+a { color: var(--amber); }
+code { font-size: 0.92em; color: #fff; }
+button, select, input { font: inherit; color: inherit; }
+[hidden] { display: none !important; }
+
+/* the page's bar over the instrument */
+.bar { display: flex; justify-content: space-between; align-items: center; gap: 16px; max-width: 1560px;
+  margin: 0 auto; padding: 14px 20px; }
+.tabs { display: flex; gap: 2px; }
+.tabs button { background: none; border: none; border-bottom: 2px solid transparent; padding: 6px 14px;
+  font: 500 13px var(--sans); letter-spacing: 0.1em; text-transform: uppercase; color: var(--silk-dim); cursor: pointer; }
+.tabs button[aria-selected="true"] { color: var(--silk); border-bottom-color: var(--red); }
+.by { font: 500 13px var(--sans); letter-spacing: 0.02em; color: var(--silk-dim); text-decoration: none; white-space: nowrap; }
+.by span { opacity: 0.75; }
+.by:hover, .by:hover span { color: #fff; opacity: 1; }
+.link { display: flex; align-items: center; gap: 10px; font: 500 13px var(--sans); letter-spacing: 0.02em; color: var(--silk-dim); }
+.lamp { width: 9px; height: 9px; border-radius: 50%; background: #3c1210; box-shadow: inset 0 1px 2px #000; }
+.lamp.on { background: var(--red); }
+.lamp.warn { background: var(--amber); }
+.btn { padding: 6px 14px; border-radius: 3px; border: 1px solid #000; cursor: pointer; color: #1a1a1b;
+  font: 700 12px var(--sans); letter-spacing: 0.04em;
+  background: linear-gradient(180deg, var(--key-top), var(--key-foot)); box-shadow: inset 0 1px 0 #ffffff50, 0 2px 0 #000; }
+.btn:disabled { opacity: 0.4; cursor: default; }
+select { background: #111112; border: 1px solid var(--line); border-radius: 3px; padding: 6px 8px; font: 500 13px var(--sans); }
+.source { text-align: center; font: 500 13px var(--sans); color: var(--silk-dim); letter-spacing: 0.02em; }
+
+/* the instrument */
+.fit { display: flex; justify-content: center; }
+.stage { position: relative; flex: none; width: 2680px; height: 1370px; overflow: hidden; zoom: var(--zoom, 0.5);
+  border-radius: 14px; box-shadow: 0 40px 80px #000a; }
+.art { position: absolute; inset: 0; display: block; user-select: none; -webkit-user-drag: none; }
+.layer { position: absolute; left: -20px; top: -30px; width: 2720px; height: 1530px; }
+#tab-editor { position: absolute; inset: 0; }
+#tab-editor > * { position: absolute; }
+#tab-editor img { pointer-events: none; user-select: none; -webkit-user-drag: none; }
+
+/* the display: amber, dot-matrix, behind the drawing's glass */
+#lcd { border-radius: 4px; box-shadow: inset 0 0 0 1px #0006; }
+
+/* the dial */
+.dial { border-radius: 50%; cursor: grab; touch-action: none; }
+.dial img { width: 100%; height: 100%; transform: rotate(var(--turn, 0deg)); }
+
+/* a hit area over a drawn control */
+.hit { display: block; margin: 0; padding: 0; border: none; border-radius: 4px; background: none; cursor: pointer; }
+.hit:focus-visible, .slider:focus-visible { outline: 3px solid var(--red); outline-offset: 2px; }
+/* dark keys that hold a state: lit along their foot */
+.hit.dark[aria-pressed="true"] { background: linear-gradient(180deg, transparent 60%, #ff3a2c38);
+  box-shadow: inset 0 -5px 0 var(--red), 0 0 14px #ff3a2c55; }
+/* light keys: the one chosen brighter, with a red foot */
+.hit.light[aria-pressed="true"] { background: #ffffff40; box-shadow: inset 0 -5px 0 var(--red); }
+.hit.light.write[aria-pressed="true"] { background: #ffffff60; }
+/* a key that turns red when on (GATE, CHORUS): the drawing's red key over it */
+.hit.red img { width: 100%; height: 100%; opacity: 0; transition: opacity 0.08s; }
+.hit.red[aria-pressed="true"] img { opacity: 1; }
+/* a group key's lamp */
+.lamp-win { border-radius: 2px; background: radial-gradient(circle at 45% 40%, #ffb4a8, var(--red) 50%, #a81208);
+  box-shadow: 0 0 10px #ff3a2caa; opacity: 0; pointer-events: none; }
+.lamp-win.on { opacity: 1; }
+/* LEDs, lit */
+.led { opacity: 0; transition: opacity 0.06s; }
+.led.on { opacity: 1; }
+
+/* faders, knobs, levers: their part where the value puts it; the parameter selected marked red */
+.slider { cursor: ns-resize; touch-action: none; }
+.slider .part { position: absolute; }
+.mark { position: absolute; background: var(--red); border-radius: 1px; display: none; pointer-events: none; }
+.sel .mark { display: block; }
+.knob img, .knob .mark { transform: rotate(var(--turn, -135deg)); }
+.knob .mark { transform-origin: 50% 100%; }
+
+/* WAVEFORM: a row's variant, in the display's amber */
+.num { display: grid; place-items: center; width: 26px; height: 22px; border-radius: 3px; pointer-events: none;
+  font: 700 16px/1 var(--sans); color: #2a1c06; background: var(--lcd); box-shadow: 0 0 0 1px #000; }
+.row.sel .num { box-shadow: 0 0 0 2px var(--red); }
+.row.sel::before { content: ""; position: absolute; left: -10px; top: 50%; width: 5px; height: 22px; margin-top: -11px;
+  border-radius: 2px; background: var(--red); }
+
+/* the envelope: its curve over the drawing's grid; its columns and names to drag and click */
+#env { cursor: ns-resize; touch-action: none; }
+.envname.sel { box-shadow: inset 0 -4px 0 var(--red); }
+
+/* the pages that are not the panel, over its body, at the size they read */
+.sheet { position: absolute; left: 56px; top: 214px; width: 2610px; height: 1088px; overflow: auto;
+  background: linear-gradient(180deg, #1c1c1d, var(--panel)); box-shadow: inset 0 2px 0 #000; }
+.page { zoom: 1.718; padding: 30px 44px 40px; }
+.page.two { display: grid; grid-template-columns: 1fr 1fr; gap: 56px; }
+.page h2 { margin: 0 0 10px; font: 500 24px var(--sans); color: #f2f2f4; }
+.page p, .page li { color: #c4c4c8; max-width: 72ch; }
+.drop { display: flex; align-items: center; justify-content: center; min-height: 110px; margin: 16px 0; max-width: 900px;
+  border: 2px dashed #4a4a4e; border-radius: 4px; background: #111112; color: var(--silk-dim); cursor: pointer;
+  font: 500 15px var(--sans); letter-spacing: 0.02em; text-align: center; padding: 12px; }
+.drop.small-drop { min-height: 64px; }
+.drop.over { border-color: var(--amber); color: var(--silk); }
+.drop input { display: none; }
+.files { width: 100%; max-width: 900px; border-collapse: collapse; margin-bottom: 16px; }
+.files td { padding: 6px 8px; border-bottom: 1px solid #2a2a2c; font-size: 14px; }
+.files td.ok { color: #5fd47a; }
+.files td.bad { color: #ff5a4e; }
+.actions { display: flex; align-items: center; gap: 14px; flex-wrap: wrap; margin: 10px 0; max-width: 900px; }
+.progress { flex: 1; min-width: 160px; height: 10px; border-radius: 5px; background: #0a0a0b; overflow: hidden; }
+.progress div { height: 100%; width: 0; background: var(--amber); transition: width 0.15s; }
+.status { font: 500 14px var(--sans); color: var(--silk-dim); }
+.status.ok { color: #5fd47a; }
+.status.bad { color: #ff5a4e; }
+.fine { font-size: 13px; color: var(--silk-dim) !important; }
+.banklist { display: grid; grid-template-columns: repeat(4, 1fr); gap: 10px; margin: 16px 0; }
+.bankcard { display: grid; grid-template-columns: auto 1fr; grid-template-rows: auto 1fr; gap: 2px 10px; padding: 10px 12px;
+  text-align: left; border: 1px solid #2c2c2e; border-radius: 3px; background: #121213; color: var(--silk); cursor: pointer; }
+.bankcard b { grid-row: span 2; font: 700 30px var(--sans); color: var(--amber); }
+.bankcard .title { font: 700 14px var(--sans); letter-spacing: 0.04em; }
+.bankcard .theme { font-size: 12px; color: var(--silk-dim); }
+.bankcard[aria-pressed="true"] { border-color: var(--red); background: #1e1212; }
+.names { columns: 4; list-style: none; padding: 0; margin: 18px 0 0; font: 500 13px var(--sans); letter-spacing: 0.02em; color: #c4c4c8; }
+.names li { padding: 2px 0; }
+.field { background: #111112; border: 1px solid var(--line); border-radius: 3px; padding: 6px 8px; font: 500 13px var(--sans);
+  min-width: 220px; }
+.field:focus-visible { outline: 2px solid var(--amber); outline-offset: 1px; }
+.page h2.gap { margin-top: 28px; }
+.kept { list-style: none; padding: 0; margin: 8px 0; max-width: 900px; }
+.kept li { display: flex; align-items: center; gap: 14px; padding: 4px 0; border-bottom: 1px solid #2a2a2c; font-size: 14px; }
+.kept li span { flex: 1; }
+
+@media (max-width: 760px) {
+  .bar { flex-direction: column; align-items: stretch; }
+  .tabs { overflow-x: auto; }
+  .link { flex-wrap: wrap; }
+}
+@media (max-width: 1150px) { .by span { display: none; } }
+@media (max-width: 900px) { .bar { flex-wrap: wrap; } }

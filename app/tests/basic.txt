@@ -1,0 +1,156 @@
+# The instrument end to end in the host simulator: build/sim tests/basic.txt OUT_DIR, after
+# node tests/rom_frames.mjs build/test-out (a stand-in OS ROM, loaded as the player loads theirs)
+sysexfile build/test-out/rom-ok.syx
+wait 200
+splash splash.png 3
+expect page 0
+expect program 11
+expect bank 0
+expect param 15
+# a key plays one voice
+key 7 100
+wait 100
+expect voices 1
+shot main-filter.png 2
+wav play.wav
+wait 400
+wavstop
+expect peak_db_min -40
+key 7 0
+# six voices at most, and their release ends
+key 0 100
+key 2 100
+key 4 100
+key 5 100
+key 7 100
+key 9 100
+key 11 100
+wait 100
+expect voices 6
+key 0 0
+key 2 0
+key 4 0
+key 5 0
+key 7 0
+key 9 0
+key 11 0
+wait 3000
+expect voices 0
+# editing: K1 is the cutoff; ALGO sets the selected parameter
+turn K1 5
+expect param 15
+expect edited 1
+turn ALGO -127
+turn ALGO 10
+expect value 10
+# the PARAMETER dial: SELECT steps 1 .. 36
+turn SELECT -14
+expect param 1
+shot main-wave.png 2
+turn SELECT 40
+expect param 36
+shot main-env.png 2
+turn SELECT -20
+expect param 16
+# COMPARE (EDIT held) plays the stored program, then the edit again
+turn SELECT -1
+hold EDIT 600
+expect comparing 1
+expect value 90
+hold EDIT 600
+expect comparing 0
+expect value 10
+# WRITE: SAVE twice
+press SAVE
+expect edited 1
+press SAVE
+expect edited 0
+expect store_writes 2
+# what was written is there after a power cycle
+reboot
+wait 100
+expect program 11
+expect param 15
+turn SELECT 0
+expect value 10
+expect edited 0
+# programs and banks
+turn PRESET 9
+expect program 22
+press SEL
+expect bank 1
+expect program 22
+expectname Amber Sky
+midi C0 05 00
+expect bank 0
+expect program 16
+midi B0 00 02
+midi C0 41 00
+expect bank 3
+expect program 12
+# the pages
+press EDIT
+expect page 1
+shot grid.png 2
+turn SELECT 1
+expect param 16
+press EDIT
+expect page 0
+press ENV
+expect page 2
+expect param 29
+shot env.png 2
+press ENV
+expect param 30
+press GLO
+expect page 3
+shot global.png 2
+press HOME
+expect page 0
+press LFO
+expect param 27
+shot main-lfo.png 2
+press LFO
+expect param 28
+press FX
+expect param 25
+press FX
+expect param 26
+# HOME: the start screen again, CUTOFF's section, from FX's or LFO's
+press HOME
+expect page 0
+expect param 15
+shot home.png 2
+# GLOBAL: master tune to the OS's RAM, portamento on and off, STEREO
+press GLO
+turn ALGO -20
+wait 20
+expect tune 108
+turn SELECT 3
+turn ALGO 1
+wait 20
+expect porta 1
+turn ALGO -1
+wait 20
+expect porta 0
+turn SELECT 3
+turn ALGO -1
+wait 20
+expect mono 1
+turn ALGO 1
+wait 20
+expect mono 0
+# HOLD keeps a released key sounding
+turn SELECT -1
+turn ALGO 1
+press HOME
+key 7 100
+wait 50
+key 7 0
+wait 600
+expect voices 1
+press GLO
+turn ALGO -1
+press HOME
+wait 3000
+expect voices 0

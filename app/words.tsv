@@ -1,0 +1,13 @@
+# The DCO-2 firmware's words for a screen reader (fm1-reader): the text on the screen <TAB> what to say.
+# url: https://fredconte-code.github.io/dco-2/words/
+DCO-2	D C O two
+WRITE	write
+COMPARE	compare
+HOLD	hold
+OCTAVE	octave
+PORTA	portamento
+SETTINGS	settings
+SAVED	saved
+ARP	arpeggiator
+SEQ	sequencer
+NO ROM	no ROM

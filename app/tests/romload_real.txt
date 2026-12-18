@@ -1,0 +1,18 @@
+# The player's own OS ROM through the loader, in a developer's build (its ROM built in): build/sim
+# tests/romload_real.txt OUT_DIR, after node tests/rom_frames.mjs build/test-out ROM.bin (rom-real.syx)
+wait 100
+expect rom 1
+expect rom_flash 0
+sysexfile build/test-out/rom-real.syx
+expect rl_code 0
+expect rom_flash 1
+expect program 11
+key 12 100
+wav romload-real.wav
+wait 600
+wavstop
+expect peak_db_min -30
+key 12 0
+shot real-main.png 2
+reboot
+expect rom_flash 1

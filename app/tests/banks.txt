@@ -1,0 +1,81 @@
+# Eight banks, A..H (only the one playing in RAM): build/sim tests/banks.txt OUT_DIR, after
+# node tests/rom_frames.mjs build/test-out. A: the ROM's presets until written over; B..H: the build's
+sysexfile build/test-out/rom-ok.syx
+wait 100
+expect bank 0
+expectname STAND IN
+# SEL steps through them, the program number kept, and comes round to A
+turn PRESET 4
+expect program 15
+press SEL
+expect bank 1
+expectname Titan Bass
+press SEL
+expectname Buzz Stab
+press SEL
+press SEL
+press SEL
+press SEL
+press SEL
+expect bank 7
+expect program 15
+expectname Synth Horn
+press SEL
+expect bank 0
+# SEL held, PRESET chooses the bank (and not the program); SEL's release then does nothing more
+down SEL
+turn PRESET 2
+up SEL
+expect bank 2
+expect program 15
+turn PRESET 1
+expect bank 2
+expect program 16
+# a program written in bank C stays there, after a power cycle too; bank A keeps its own
+turn K1 -30
+press SAVE
+press SAVE
+expect edited 0
+reboot
+expect bank 2
+expect program 16
+expect param 15
+turn SELECT 0
+expect value 34
+down SEL
+turn PRESET -2
+up SEL
+expect bank 0
+expect value 90
+# a new firmware (an install) starts on A11, what was written kept
+install
+expect bank 0
+expect program 11
+down SEL
+turn PRESET 2
+up SEL
+turn PRESET 5
+expect program 16
+expect value 34
+# RESTORE BANK (GLOBAL): SAVE twice, bank C back to its own tones
+press GLO
+turn SELECT 7
+turn ALGO 2
+press SAVE
+press SAVE
+press HOME
+expect value 64
+reboot
+down SEL
+turn PRESET 2
+up SEL
+expect bank 2
+turn PRESET 5
+expect value 64
+# MIDI's bank select reaches H (7)
+midi B0 00 07
+midi C0 00
+wait 50
+expect bank 7
+expect program 11
+expectname Poly Saw

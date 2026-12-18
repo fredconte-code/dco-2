@@ -1,0 +1,88 @@
+# The Euclidean sequencer (ui/seq.c) through the instrument: build/sim tests/seq.txt OUT_DIR, after
+# node tests/rom_frames.mjs build/test-out (the stand-in OS ROM, loaded first)
+sysexfile build/test-out/rom-ok.syx
+wait 100
+expect seq_on 0
+# SEQ opens its page, stopped; PLAY starts it and the default pattern plays
+press SEQ
+expect page 5
+expect seq_on 0
+press PLAY
+expect seq_on 1
+wav seq.wav
+wait 2000
+wavstop
+expect peak_db_min -40
+shot seq.png 2
+# 2 s of sixteenths at 120 BPM: 16 steps
+expect seq_steps 17
+# K1..K4 edit the selected track (A): steps down to 8, pulses up to 5, then back
+turn K1 -8
+turn K2 1
+shot seq-edit.png 2
+turn K1 8
+turn K2 -1
+# the clock row: K1 the tempo (shared with the arpeggiator), K3 the gate
+turn SELECT 4
+turn K1 30
+shot seq-clock.png 2
+turn K1 -30
+# a key while it runs sets the pattern's key (its octave does not count), and the key itself does not sound
+key 9 100
+wait 20
+expect seq_key 2
+key 9 0
+key 0 100
+key 0 0
+wait 20
+expect seq_key 5
+midi 90 40 64
+midi 80 40 00
+wait 20
+expect seq_key 4
+# OCT+ and OCT-: the pattern's octave (the keys' octave stays)
+press OCT+
+wait 20
+expect seq_octave 1
+shot seq-key.png 2
+key 0 100
+key 0 0
+wait 20
+expect seq_key 5
+expect seq_octave 1
+press OCT-
+press OCT-
+wait 20
+expect seq_octave -1
+press OCT+
+# SEQ again closes the page, still running; PLAY stops it from any page
+press SEQ
+expect page 0
+expect seq_on 1
+press PLAY
+expect seq_on 0
+press SEQ
+expect page 5
+press SEQ
+# with the arpeggiator: both on one clock
+press PLAY
+press ARP
+key 7 100
+wait 1000
+expect arp_ext 1
+key 7 0
+press ARP
+press PLAY
+expect seq_on 0
+# an external transport (MIDI start / stop, as Link's): start plays the sequencer on the clock that comes, stop stops it
+midi FA 00 00
+wait 50
+expect seq_on 1
+midi F8 00 00
+wait 20
+midi F8 00 00
+wait 20
+expect seq_steps 1
+midi FC 00 00
+wait 50
+expect seq_on 0

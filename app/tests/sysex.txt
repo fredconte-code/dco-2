@@ -1,0 +1,164 @@
+# SysEx (ui/aj_app.c): the MKS-50's APR and IPR, our own request and write, and what the panel tells the computer.
+# build/sim tests/sysex.txt OUT_DIR, after node tests/rom_frames.mjs build/test-out
+sysexfile build/test-out/rom-ok.syx
+wait 100
+expect program 11
+# an APR: into the edit buffer, the four-bit values as 0-127 (KEY FOLLOW 0x40: 8, BENDER 0x10: 2)
+sysex 4135002320010000000001000100000100000000000040100000400064004000007F206020502000401012181204173E13041213
+expect reply_len 0
+expect edited 1
+expectname SYSEX TEST
+expect param 15
+expect value 64
+turn SELECT 5
+expect param 20
+expect value 8
+turn SELECT -5
+# asked for: the edit buffer as an APR
+sysex 7D444306
+expect reply_len 54
+expect reply_2 53
+expect reply_23 64
+expect reply_27 64
+expect reply_42 16
+expect reply_43 18
+# an IPR: cutoff (the APR's 16), then two pairs at once: resonance (17) and VCA level (22)
+sysex 4136002320011020
+expect value 32
+sysex 4136002320011105167F
+turn SELECT 1
+expect value 5
+turn SELECT 6
+expect value 127
+turn SELECT -7
+# out of range: clamped (VCA ENV MODE, the APR's 2, at most 3)
+sysex 4136002320010209
+turn SELECT 8
+expect value 3
+turn SELECT -8
+# not ours: a parameter number past 35, another device
+sysex 4136002320012401
+expect reply_len -1
+sysex 4135002321010000
+expect reply_len -1
+# write: the edit buffer to program 16 of bank A, answered 7D 44 43 7E 00; that program plays on
+sysex 7D44430705
+expect reply_len 7
+expect reply_5 0
+expect edited 0
+expect program 16
+expect store_writes 2
+turn PRESET -4
+expect program 12
+turn PRESET 4
+expect program 16
+expectname SYSEX TEST
+# what the panel tells the computer: a program (bank select, program change), an IPR for one value
+wait 50
+expect tx_program 5
+turn K1 1
+wait 50
+expect tx_param 16
+expect tx_value 33
+turn K2 2
+wait 50
+expect tx_param 17
+expect tx_value 7
+# four at once (COMPARE, after an edit of four): one APR
+turn K3 1
+turn K4 1
+wait 50
+hold EDIT 600
+wait 50
+expect comparing 1
+expect tx_dumps 1
+hold EDIT 600
+wait 50
+expect tx_dumps 2
+# what the computer sent is not told back
+sysex 4136002320011030
+wait 50
+expect tx_param 24
+# the volume: MASTER told as CC 7; a CC 7 sets it, not told back; MASTER's jitter moves nothing, a turn does
+master 4096
+wait 50
+expect volume 127
+master 1024
+wait 50
+expect volume 32
+expect tx_volume 32
+midi B0 07 64
+wait 50
+expect volume 100
+expect tx_volume 32
+master 1060
+wait 50
+expect volume 100
+master 2048
+wait 50
+expect volume 64
+expect tx_volume 64
+expect tx_volumes 3
+# the edit buffer asked for: its APR, then the volume again
+sysex 7D444306
+wait 50
+expect reply_len 54
+expect tx_volumes 4
+# the keys' octave and transposition: set from the computer (own frame 08: octave + 2, semitones + 12 or 7F, the
+# next key sets them), told back the same way, the FM-1's OCT buttons too
+sysex 7D4443080310
+wait 20
+expect octave 1
+expect transpose 4
+expect tx_octave 1
+expect tx_transpose 4
+key 7 100
+expect key_note 76
+key 7 0
+sysex 7D444308027F
+wait 20
+expect octave 0
+expect ktr_wait 1
+expect tx_transpose 127
+key 9 100
+expect ktr_wait 0
+expect transpose 2
+expect key_note 0
+key 9 0
+wait 20
+expect tx_transpose 2
+key 7 100
+expect key_note 62
+key 7 0
+press OCT+
+wait 20
+expect tx_octave 1
+press OCT-
+sysex 7D444308020C
+wait 20
+expect transpose 0
+expect tx_transpose 0
+sysex 7D4443080560
+expect reply_len -1
+expect octave 0
+# a channel: frames on another are not ours
+press GLO
+turn SELECT 1
+turn ALGO 2
+press HOME
+sysex 4136002320011030
+expect reply_len -1
+sysex 4136012320011030
+expect reply_len 0
+# the render's load (own frame 09): the longest block since the last ask, in per mille of its time, then reset
+load 300
+load 520
+load 410
+sysex 7D444309
+expect reply_len 11
+expect reply_4 9
+expect reply_5 8
+expect reply_6 4
+sysex 7D444309
+expect reply_5 0
+expect reply_6 0

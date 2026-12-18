@@ -1,0 +1,34 @@
+# Copyright (c) 2026 Conte Audio Lab
+# DCO-2 for the FM-1: fm1-base's build settings (its tools/build.py; this directory is the app)
+name = "DCO2"
+id_prefix = "FM-1_2502"          # package identity (OS 2.5, JU-2): dev FM-1_250200, releases FM-1_2502XXYYZZ
+                                 # (ten digits at most after FM-1_: the Firmware Hub reads no longer identity)
+usb_manufacturer = "Conte Audio Lab"
+usb_product = "DCO-2"
+title = "DCO-2"                  # the name hubs show (else usb_manufacturer)
+# the engine and the screens: separate units, the engine at -O2 (the audio path), the screens and data at -Os
+o2 = ["engine/aj_os.c", "engine/aj_voice.c", "engine/aj_params.c", "engine/aj_data_select.c", "engine/aj_tables.c",
+      "engine/aj_tones.c", "ui/gfx.c", "ui/arp.c", "ui/seq.c", "ui/chord.c", "ui/ui.c", "ui/aj_app.c", "ui/splash.c",
+      "ui/beam.c", "ui/romload.c", "ui/link_clock.c"]
+os = ["engine/aj_params.c", "engine/aj_data_select.c", "engine/aj_tables.c", "engine/aj_tones.c", "ui/gfx.c",
+      "ui/ui.c", "ui/aj_app.c", "ui/splash.c", "ui/beam.c", "ui/romload.c", "ui/link_clock.c"]
+include = ["engine", "ui", "build/gen"]
+words = "words.tsv"
+ble = true                       # Bluetooth MIDI in and out
+ble_stack = "own"                # fm1-base's own stack: no JieLi Bluetooth library, no whole AC79 SDK checkout
+wifi = true                      # Wi-Fi on fm1-base's own stack, beside Bluetooth: for Ableton Link (GLOBAL's LINK)
+wifi_stack = "own"
+link = true                      # Ableton Link (fm1-base link/, GPL-3.0-only, as this firmware is)
+cpu2 = true                      # the second core renders the odd voices
+cpu2_fallback = true             # a unit whose second core misreads: one core, not restarts
+# the site and firmware.json (a release refuses until these are set)
+tagline = "a six-voice DCO synthesizer for the FM-1 that plays your own Alpha Juno-2 OS ROM"
+repo = "https://github.com/fredconte-code/dco-2"
+licence = "GPL-3.0-only"
+credits = "Built on fm1-base (MPL-2.0)."
+author = "Conte Audio Lab"
+description = "A six-voice DCO synthesizer after the Roland Alpha Juno-2: the OS's own engine arithmetic (envelopes, LFO, portamento, every CV) on the tables of your own OS ROM, a model of the DCO chip, the IR3R05 filter, the HPF and the chorus, and the JU-2's 36 parameters on the panel. Eight banks of 64 tones, an arpeggiator, a Euclidean sequencer and chord mode."
+tags = ["synth"]
+install = "https://fredconte-code.github.io/dco-2/#install"
+site = "https://fredconte-code.github.io/dco-2/"
+screenshot = "docs/card.png"    # relative to the repository root (dco-2)
