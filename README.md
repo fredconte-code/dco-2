@@ -12,8 +12,8 @@ Lab.
   <img src="docs/editor.png" height="300" alt="DCO-2's editor page: the panel, its faders, levers and envelope, live with the FM-1">
 </p>
 
-- **The Alpha Juno-2's engine**: the OS's own arithmetic, carry for carry (envelopes, LFO, portamento, pitch, every
-  CV), a model of the DCO chip with its pulse, sawtooth, PWM variants, sub-oscillator and noise, the IR3R05 filter,
+- **Modelled on the Alpha Juno-2**: its envelopes, LFO, portamento and pitch worked out step by step, a model of the
+  DCO chip with its pulse, sawtooth, PWM variants, sub-oscillator and noise, the IR3R05 filter,
   the HPF and the chorus, and the panel's 36 parameters, numbered as the JU-2's, on the FM-1's screen.
 - **Plays out of the box** on tables of its own, or on the tables of your own Alpha Juno-2, its OS ROM loaded once
   from the page. **No Roland ROM comes with it.**
