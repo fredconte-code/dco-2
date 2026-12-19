@@ -4,6 +4,10 @@ A six-voice DCO synthesizer for the M-VAVE FM-1, after the Roland Alpha Juno-2. 
 Lab.
 
 <p align="center">
+  <a href="https://youtu.be/MmgTXiFtHLM"><img src="https://img.youtube.com/vi/MmgTXiFtHLM/maxresdefault.jpg" width="640" alt="Watch the DCO-2 film on YouTube"></a>
+</p>
+
+<p align="center">
   <img src="docs/card.png" height="300" alt="DCO-2 on the FM-1's screen, playing A-11">
   <img src="docs/editor.png" height="300" alt="DCO-2's editor page: the panel, its faders, levers and envelope, live with the FM-1">
 </p>
