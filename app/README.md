@@ -18,7 +18,7 @@ Felucca, and left for each of them (below).
 
 | Part | Source |
 |---|---|
-| The sound engine's tick: LFO and its delay, PWM and chorus triangles, portamento, the six envelopes, pitch to DCO word, every CV | `engine/aj_os.c`, the OS's `$0800` carry for carry, on the OS's own 256 bytes of internal RAM and the tables of the user's ROM |
+| The sound engine's tick: LFO and its delay, PWM and chorus triangles, portamento, the six envelopes, pitch to DCO word, every CV | `engine/aj_os.c`, a model of the OS's `$0800` that gives the same results step by step, on the same 256 bytes of internal RAM and the tables of the user's ROM |
 | MIDI in, the note queue, voice allocation (free list, retrigger, no stealing), hold, the tone load | The OS's `$2975`, `$0281`, `$2CB2`, in poly mode (mono mode and chord memory are not modelled) |
 | Timing | The main loop's two halves at their lengths in machine cycles (4,018 and 4,108 us), each running the queue, a program change, the wave switches and the latch, then the tick; `$C00C` written twice a tick |
 | DCO (MB87123) | A model: each wave from the bits of a 10-bit counter (pulse, saw, sub, chopped by higher bits or the PWM gate), band-limited with polyBLEP and polyBLAMP at every jump and change of slope. Pitch: the word times 442 / 4674 Hz at 8' (the TUNE display's A4) |

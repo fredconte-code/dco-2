@@ -1,7 +1,7 @@
 /* Copyright (c) 2026 Conte Audio Lab */
-/* The Alpha Juno-2's OS (v2.5U) on its own internal RAM: a port of the model engine.py (the tick, `$0800`),
- * env.py (the envelope, `$0D62`) and control.py (the MIDI interrupt `$2975`, the queue consumer `$0281`, the tone load
- * `$2CB2`), carry for carry. Those models equal the OS in the 8031 emulator; tools/check_firmware.py checks this port
+/* A model of the Alpha Juno-2's behaviour, written from our own research notes: a port of the models engine.py (the
+ * tick, `$0800`), env.py (the envelope, `$0D62`) and control.py (the MIDI interrupt `$2975`, the queue consumer
+ * `$0281`, the tone load `$2CB2`), reproducing the same results step by step. No Roland code is used here. Those models equal the OS in the 8031 emulator; tools/check_firmware.py checks this port
  * against them tick by tick, and tests/test_engine.c keeps a checksum of that comparison. Mono mode and chord memory
  * are not modelled: a mono-on message only turns all notes off. */
 #include "aj_engine.h"
