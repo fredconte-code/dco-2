@@ -117,6 +117,24 @@ export function iprIn(b) {
   return out;
 }
 
+// a preset's extras: {on: 1 the arpeggiator + 4 the chords, values: ui/extras.h's settings by number}
+const own = (b, cmd) => b[b.length - 1] === 0xf7 && [...OWN, cmd].every((v, i) => b[i] === v);
+const EXTRAS_N = 28;
+export const IN_USE = 0x7f;                               // in place of a program's number: the extras in use
+export const extrasBytes = ({ on, values }) => [on, ...values.flatMap((v) => [v >> 7, v & 0x7f])];
+export const extrasFrom = (b) => (b.length === 1 + 2 * EXTRAS_N
+  ? { on: b[0], values: Array.from({ length: EXTRAS_N }, (_, i) => (b[1 + 2 * i] << 7) | b[2 + 2 * i]) } : null);
+// those of a program of the bank playing asked for, or put in use; answered with them: {prog, extras: null when none}
+export const extrasRequest = (prog) => [...OWN, 0x0a, prog, 0xf7];
+export const useExtras = (extras) => [...OWN, 0x0a, IN_USE, 1, ...extrasBytes(extras), 0xf7];
+export const extrasIn = (b) => (own(b, 0x0a) && b.length === 9 + 2 * EXTRAS_N
+  ? { prog: b[5], extras: b[6] ? extrasFrom(b.slice(7, -1)) : null } : null);
+// the edit buffer written to a program of the bank playing, with the extras in use (none given), with none (null), or
+// with these; answered with {prog, ok}
+export const writeFrame = (prog, extras) =>
+  [...OWN, 0x0b, prog, ...(extras === undefined ? [] : extras ? [1, ...extrasBytes(extras)] : [0]), 0xf7];
+export const writtenIn = (b) => (own(b, 0x0b) && b.length === 8 ? { prog: b[5], ok: b[6] === 0 } : null);
+
 // DCO-2's answer to a write (F0 7D 44 43 7E code F7): 0 written, 1 not; null for another frame
 export const writeReplyIn = (b) => (b.length === 7 && b[0] === 0xf0 && b[1] === 0x7d && b[2] === 0x44 &&
   b[3] === 0x43 && b[4] === 0x7e && b[6] === 0xf7 ? b[5] : null);

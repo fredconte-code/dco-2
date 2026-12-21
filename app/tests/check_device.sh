@@ -18,7 +18,7 @@ fi
 FLAGS="-O2 -std=c99 -Wall -Wextra -Werror=implicit-function-declaration -ffreestanding $NOLIBC
        -fno-stack-protector -fno-builtin -Iengine -Iui"
 for f in engine/aj_os.c engine/aj_voice.c engine/aj_params.c engine/aj_tables.c engine/aj_tones.c engine/aj_data_none.c ui/gfx.c ui/ui.c ui/aj_app.c \
-         ui/arp.c ui/seq.c ui/chord.c ui/splash.c ui/beam.c ui/romload.c ui/link_clock.c; do
+         ui/arp.c ui/seq.c ui/chord.c ui/extras.c ui/splash.c ui/beam.c ui/romload.c ui/link_clock.c; do
     $CC $FLAGS -c "$f" -o "$OUT/$(basename "$f" .c).o"
 done
 nm -g "$OUT"/*.o | awk '$2 ~ /^[TDBSCR]$/ { print $3 }' | sort -u > "$OUT/defined"

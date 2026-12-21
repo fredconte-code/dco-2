@@ -9,6 +9,7 @@
 #include "aj_params.h"
 #include "arp.h"
 #include "chord.h"
+#include "extras.h"
 #include "seq.h"
 
 /* the FM-1's controls (fm1-base plat.h order) */
@@ -20,7 +21,7 @@ enum { ENC_SELECT, ENC_ALGO, ENC_PRESET, ENC_K1, ENC_K2, ENC_K3, ENC_K4, NENC };
 
 enum { PAGE_MAIN, PAGE_GRID, PAGE_ENV, PAGE_GLOBAL, PAGE_ARP, PAGE_SEQ, PAGE_CHORD, NPAGE };
 enum { GLOBAL_TUNE, GLOBAL_MIDI_CH, GLOBAL_VELOCITY, GLOBAL_PORTA, GLOBAL_PORTA_TIME, GLOBAL_HOLD, GLOBAL_STEREO,
-       GLOBAL_RESTORE, GLOBAL_LINK, NGLOBAL };   /* (LINK after RESTORE: the numbers before it kept) */
+       GLOBAL_RESTORE, GLOBAL_LINK, GLOBAL_EXTRAS, NGLOBAL };   /* (each added after the others: the numbers before kept) */
 /* Ableton Link as app.c finds it (aj_app_t link_state): off; on with no Wi-Fi network kept (one is given over USB or
  * the page); looking for the networks kept; joining one (or asking for its address); the last join failed (link_why
  * says why); joined and alone in its session; following a session with peers (the arpeggiator and the sequencer on
@@ -56,7 +57,8 @@ typedef struct {
     uint8_t porta, porta_time; /* PORTAMENTO on, its time (0-127) */
     uint8_t mono;              /* 1: GLOBAL's STEREO off (the chorus's two sides mixed) */
     uint8_t link;              /* 1: GLOBAL's LINK on (Wi-Fi and Ableton Link) */
-    uint8_t rsv[2];
+    uint8_t ignore;            /* 1: GLOBAL's PRESET EXTRAS off; zero in settings saved before it, what was never used */
+    uint8_t rsv;
     arp_cfg_t arp;             /* the arpeggiator's settings (it starts off); its bpm is the instrument's tempo */
     seq_cfg_t seq;             /* the sequencer's pattern (it starts stopped) */
     chord_cfg_t chord;         /* chord mode's key, scale, chord and voicing (it starts off) */
@@ -75,7 +77,10 @@ typedef struct {
     aj_synth_t *synth;
     aj_store_t store;
     aj_program_t bank[AJ_PROGRAMS];   /* the bank playing (bank_loaded); the others are in the store */
+    uint8_t extras[AJ_PROGRAMS][PX_BYTES];   /* and its programs' arpeggiator, sequencer and chords (ui/extras.h) */
     int bank_loaded;           /* -1 none yet */
+    px_use_t use;              /* whose set.arp, .seq and .chord are: a preset's, or the player's own (what SAVE on
+                                * GLOBAL stores) */
     aj_program_t edit;         /* what plays: the program as loaded, then edited */
     aj_program_t stored;       /* the slot's program, for COMPARE */
     aj_settings_t set;
@@ -160,10 +165,19 @@ void aj_app_clock_align(aj_app_t *a);
  * of the bank playing (answered 7D 44 43 7E 00 written, or 01 not), 08 OO TT the keys' octave (OO: -2..+2 as 0..4)
  * and KEY TRANSPOSE (TT: -12..+12 semitones as 0..24, or 7F: the next key sets it), 09 the render's load asked for
  * (answered 7D 44 43 09, the longest block since the last ask in per mille of its time and the xruns, 14 bits each
- * low seven first, between them the platform's smoothed load in %; the longest starts again) */
+ * low seven first, between them the platform's smoothed load in %; the longest starts again).
+ * A preset's extras, as 01 ON VALUE(2) x 28 (ON PX_ARP + PX_CHORD, the values by PX_*'s numbers, high seven first):
+ *   0A PP            those of program PP (0-63) of the bank playing, or with 7F the ones in use, asked for: answered
+ *                    7D 44 43 0A PP then them, or zeros when it has none
+ *   0A 7F 01 ON ..   these in use from now on (answered the same)
+ *   0B PP [..]       the edit buffer written to program PP, which then plays: with the extras in use, as SAVE; with 00,
+ *                    none; with 01 ON .., these. Answered 7D 44 43 0B PP 00 written, or 01 not
+ * 07 writes the tone alone: the extras stay while the sound is the one they came with */
 #define AJ_SYSEX_APR 54u       /* F0 41 35 0n 23 20 01, 46 bytes, F7 */
+#define AJ_SYSEX_MAX (9u + 2u * PX_NFIELD)   /* the longest, a preset's extras */
+#define AJ_IN_USE 0x7F         /* own frame 0A: the extras in use, not a program's */
 #define AJ_SYSEX_IPR 10u
-/* p: the bytes between F0 and F7. The reply's length written to out (F0 .. F7, at most AJ_SYSEX_APR bytes), 0 none,
+/* p: the bytes between F0 and F7. The reply's length written to out (F0 .. F7, at most AJ_SYSEX_MAX bytes), 0 none,
  * -1 a frame that is neither the MKS-50's nor ours, or not on our channel */
 int aj_app_sysex(aj_app_t *a, const uint8_t *p, uint32_t n, uint8_t *out);
 /* the panel's changes for the computer, from the main loop: the next message due into out (at most AJ_SYSEX_APR
@@ -181,5 +195,7 @@ void aj_app_set_param(aj_app_t *a, int param, int value);
 void aj_app_load_program(aj_app_t *a, int bank, int prog);
 const aj_program_t *aj_app_shown(const aj_app_t *a);                     /* as it plays (COMPARE: the stored) */
 int aj_app_value(const aj_app_t *a, int param);
+int aj_app_extras(const aj_app_t *a);                                    /* the program's: 0 none, 1 others than those
+                                                                          * in use, 2 those in use */
 int aj_app_lit_buttons(const aj_app_t *a);                               /* the buttons to light, bit BTN_* */
 int aj_program_number(int index);                                        /* 0..63 -> 11..88 */

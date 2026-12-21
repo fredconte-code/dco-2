@@ -1,12 +1,14 @@
 // Copyright (c) 2026 Conte Audio Lab
 // DCO-2's page: the editor (the MKS-50's APR and IPR, DCO-2's own edit request and write), the ROM loader
-// (romsysex.mjs), tones in and out (.syx: APRs and bulk dumps), the own banks and the Wi-Fi network for Ableton Link
+// (romsysex.mjs), tones in and out (calpreset.mjs: with their extras, or .syx, APRs and bulk dumps), the own banks and the Wi-Fi network for Ableton Link
 // (wifi.mjs), over Web MIDI to the FM-1.
+import * as C from "./calpreset.mjs";
 import * as R from "./romsysex.mjs";
 import * as W from "./wifi.mjs";
 import { LCD_FONT } from "./lcdfont.mjs";
 import * as L from "./layout.mjs";
-import { PARAMS, NPARAM, INIT, valueText, sx, aprIn, iprIn, writeReplyIn, tonesIn, bld, cleanName, CHARS,
+import { PARAMS, NPARAM, INIT, valueText, sx, aprIn, iprIn, writeReplyIn, IN_USE, extrasRequest, extrasIn, useExtras,
+  writeFrame, writtenIn, cleanName, CHARS,
   NAME_LEN, BANKS, bankSelectIn, programChangeIn, volumeIn, keysIn, selectProgram, isVoiceMessage, programNumber } from "./params.mjs";
 
 const $ = (id) => document.getElementById(id);
@@ -20,6 +22,7 @@ const state = {
   bank: 0, prog: 0, comparing: false,
   dial: "value",                                  // what the dial turns: value, select, name, time
   cursor: 0,                                      // the name's character the dial and the keys set
+  extras: false,                                  // the firmware keeps the presets' extras (1.1.0 and later)
   timeOffset: 0,                                  // ENV TIME: how far the times moved since it was pressed
 };
 
@@ -177,6 +180,9 @@ async function hello() {
     link("off", "No DCO-2 found: plug the FM-1 in over USB, with DCO-2 installed");
     return;
   }
+  const known = expect(extrasIn, 1000);
+  send(extrasRequest(IN_USE));
+  state.extras = (await known) !== null;
   link("on", st.arg === 0 ? "DCO-2 connected · own tables (no Alpha Juno-2 ROM loaded)" : "DCO-2 connected · your ROM");
   sync();
 }
@@ -763,15 +769,23 @@ function setCompare(on) {
   send(sx.apr(CH, t.values, t.name));
 }
 
+// the edit buffer into a program of the bank playing: with the extras in use (none given), with none (null) or with these;
+// soundAlone: by the request of before, all that 1.0.0 knows. Resolves with whether it was written
+async function store(prog, extras, soundAlone = !state.extras) {
+  const answer = expect(soundAlone ? writeReplyIn : writtenIn);
+  send(soundAlone ? sx.write(prog) : writeFrame(prog, extras));
+  const got = await answer;
+  return soundAlone ? got === 0 : got?.ok === true;
+}
+
 async function writeTone() {
   if (!midi.output) return;
   setCompare(false);
-  send(sx.write(state.prog));
-  const r = await expect(writeReplyIn);
+  const ok = await store(state.prog);
   $("write").setAttribute("aria-pressed", "true");
   setTimeout(() => $("write").setAttribute("aria-pressed", "false"), 600);
-  if (r === 0) state.stored = { values: state.values.slice(), name: state.name };
-  link(r === 0 ? "on" : "warn", r === 0 ? `Written to ${BANKS[state.bank]}-${programNumber(state.prog)}` : "Write failed");
+  if (ok) state.stored = { values: state.values.slice(), name: state.name };
+  link(ok ? "on" : "warn", ok ? `Written to ${BANKS[state.bank]}-${programNumber(state.prog)}${state.extras ? ": the tone and the extras" : ""}` : "Write failed");
 }
 
 /* ---------------------------------------------------------------- the ROM --- */
@@ -865,49 +879,56 @@ function status(id, text, kind = "") {
 }
 
 /* ---------------------------------------------------------------- tones in and out --- */
-let syxTones = [];
+let picked = { synth: null, presets: [] };       // the file to send (calpreset.mjs): {values, name, extras} each
 
 async function readTones(f) {
-  syxTones = [];
+  picked = { synth: null, presets: [] };
   status("syx-status", "");
   if (f) {
     try {
-      syxTones = tonesIn(new Uint8Array(await f.arrayBuffer()));
-      if (!syxTones.length) throw new Error("no Alpha Juno or MKS-50 tones in this file (APR or bulk dump)");
+      const file = C.read(new Uint8Array(await f.arrayBuffer()));
+      if (file.synth !== null && file.synth !== C.SYNTH) throw new Error(`a file for the ${file.synth}, not for DCO-2`);
+      if (file.newer) throw new Error("made by a newer version of this page: reload it");
+      if (!file.presets.length) throw new Error("no Alpha Juno or MKS-50 tones in this file (APR or bulk dump)");
+      picked = file;
     } catch (e) {
       status("syx-status", e.message, "bad");
     }
   }
-  $("syx-name").textContent = f ? `${f.name}: ${syxTones.length} tone${syxTones.length === 1 ? "" : "s"}` : "Pick a .syx";
-  $("syx-send").disabled = syxTones.length === 0;
+  const n = picked.presets.length, extras = picked.presets.filter((p) => p.extras).length;
+  $("syx-name").textContent = f ? `${f.name}: ${n} tone${n === 1 ? "" : "s"}${extras ? `, ${n === 1 ? "" : `${extras} `}with extras` : ""}` : "Pick a .calpreset or a .syx";
+  $("syx-send").disabled = n === 0;
 }
 
-// tones into bank `bank` from its 11 on, each as an APR then a write; throws on the first that fails
-async function writeTones(bank, tones, statusId) {
+// tones into bank `bank` from its 11 on, each as an APR then a write; throws on the first that fails. soundAlone: a .syx,
+// which says nothing of the extras
+async function writeTones(bank, tones, statusId, soundAlone) {
   for (const [i, t] of tones.entries()) {
     for (const m of selectProgram(CH, bank, i)) send(m);
     await sleep(60);
     send(sx.apr(CH, t.values, t.name));
-    send(sx.write(i));
-    const r = await expect(writeReplyIn);
-    if (r !== 0) throw new Error(`${BANKS[bank]}-${programNumber(i)} not written`);
+    if (!(await store(i, t.extras ?? null, soundAlone || !state.extras))) throw new Error(`${BANKS[bank]}-${programNumber(i)} not written`);
     status(statusId, `Writing ${BANKS[bank]}-${programNumber(i)}…`);
   }
 }
 
+const extrasLeft = () => (!state.extras && picked.presets.some((p) => p.extras) ? "; the extras need DCO-2 1.1.0 or later on the FM-1" : "");
+
 async function sendTones() {
   if (!midi.output) { status("syx-status", "Connect the FM-1 first", "bad"); return; }
-  if (syxTones.length === 1) {
-    send(sx.apr(CH, syxTones[0].values, syxTones[0].name));
-    status("syx-status", "Sent to the edit buffer", "ok");
+  if (picked.presets.length === 1) {
+    const [one] = picked.presets;
+    send(sx.apr(CH, one.values, one.name));
+    if (one.extras && state.extras) send(useExtras(one.extras));
+    status("syx-status", `Sent to the edit buffer${extrasLeft()}`, "ok");
     sync();
     return;
   }
-  const bank = +$("syx-bank").value, tones = syxTones.slice(0, 64);
+  const bank = +$("syx-bank").value, tones = picked.presets.slice(0, 64);
   busy = true;
   try {
-    await writeTones(bank, tones, "syx-status");
-    status("syx-status", `${tones.length} tones written to bank ${BANKS[bank]}`, "ok");
+    await writeTones(bank, tones, "syx-status", picked.synth === null);
+    status("syx-status", `${tones.length} tones written to bank ${BANKS[bank]}${extrasLeft()}`, "ok");
   } catch (e) {
     status("syx-status", e.message, "bad");
   } finally {
@@ -916,31 +937,57 @@ async function sendTones() {
   }
 }
 
-// a bank read tone by tone and saved as a bulk dump, the format an Alpha Juno and an MKS-50 take too
-async function backup() {
+// what the FM-1 answers `request` with, asked twice before giving up
+async function ask(request, match) {
+  for (let tries = 0; tries < 2; tries++) {
+    const answer = expect(match, 1500);
+    send(request);
+    const got = await answer;
+    if (got !== null) return got;
+  }
+  throw new Error("no answer from the FM-1");
+}
+
+// the edit buffer as a preset, with the extras in use or a program's
+async function presetNow(withExtras, prog = IN_USE) {
+  const tone = await ask(sx.editRequest(), aprIn);
+  return { ...tone, extras: withExtras ? (await ask(extrasRequest(prog), (b) => (extrasIn(b)?.prog === prog ? extrasIn(b) : null))).extras : null };
+}
+
+function download(bytes, name) {
+  const a = document.createElement("a");
+  a.href = URL.createObjectURL(new Blob([Uint8Array.from(bytes)], { type: "application/octet-stream" }));
+  a.download = name;
+  a.click();
+  setTimeout(() => URL.revokeObjectURL(a.href), 1000);
+}
+
+// the tone playing, as it is now, or a bank, tone by tone; kind: the file's extension
+async function saveFile(kind) {
   if (!midi.output) { status("bak-status", "Connect the FM-1 first", "bad"); return; }
-  const bank = +$("bak-bank").value, tones = [];
+  const withExtras = kind === "calpreset", what = $("bak-what").value;
+  if (withExtras && !state.extras) { status("bak-status", "The extras need DCO-2 1.1.0 or later on the FM-1: save the tone alone", "bad"); return; }
+  const tones = [], bank = +what;
   busy = true;
   try {
-    for (let i = 0; i < 64; i++) {
-      for (const m of selectProgram(CH, bank, i)) send(m);
-      await sleep(80);
-      send(sx.editRequest());
-      const t = await expect(aprIn, 1500);
-      if (!t) throw new Error(`${BANKS[bank]}-${programNumber(i)} did not answer`);
-      tones.push(t);
-      status("bak-status", `Reading ${BANKS[bank]}-${programNumber(i)}…`);
+    if (what === "now") {
+      tones.push(await presetNow(withExtras));
+    } else {
+      for (let i = 0; i < 64; i++) {
+        for (const m of selectProgram(CH, bank, i)) send(m);
+        await sleep(80);
+        tones.push(await presetNow(withExtras, i));
+        status("bak-status", `Reading ${BANKS[bank]}-${programNumber(i)}…`);
+      }
     }
-    const a = document.createElement("a");
-    a.href = URL.createObjectURL(new Blob([Uint8Array.from(bld(0, tones))], { type: "application/octet-stream" }));
-    a.download = `dco-2-bank-${BANKS[bank].toLowerCase()}.syx`;
-    a.click();
-    status("bak-status", `Bank ${BANKS[bank]} saved`, "ok");
+    const label = what === "now" ? `${BANKS[state.bank]}${programNumber(state.prog)}` : `bank-${BANKS[bank]}`;
+    download(C[kind](tones), `dco-2-${label.toLowerCase()}.${kind}`);
+    status("bak-status", what === "now" ? `${BANKS[state.bank]}-${programNumber(state.prog)} saved` : `Bank ${BANKS[bank]} saved`, "ok");
   } catch (e) {
     status("bak-status", e.message, "bad");
   } finally {
     busy = false;
-    choose(bank, state.prog);
+    if (what !== "now") choose(bank, state.prog);
   }
 }
 
@@ -1163,14 +1210,16 @@ function wire() {
   $("rom-remove").onclick = removeRom;
   $("syx-file").onchange = (e) => readTones(e.target.files[0]);
   $("syx-send").onclick = sendTones;
-  $("bak-go").onclick = backup;
+  $("bak-all").onclick = () => saveFile("calpreset");
+  $("bak-sound").onclick = () => saveFile("syx");
   $("kit-go").onclick = installKit;
   $("wifi-refresh").onclick = wifiRefresh;
   $("wifi-scan").onclick = wifiScan;
   $("wifi-join").onclick = wifiJoin;
   $("wifi-found").onchange = (e) => { if (e.target.value) $("wifi-ssid").value = e.target.value; $("wifi-pass").focus(); };
   bankOptions($("syx-bank"), "Bank ");
-  bankOptions($("bak-bank"), "Bank ");
+  bankOptions($("bak-what"), "Bank ");
+  $("bak-what").prepend(new Option("The tone playing", "now", true, true));
   bankOptions($("kit-target"), "Into bank ");
   document.addEventListener("keydown", (e) => {
     if (e.target.closest("input, select") || e.metaKey || e.ctrlKey || e.altKey || !$("tab-editor").checkVisibility()) return;

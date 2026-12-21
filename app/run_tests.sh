@@ -12,12 +12,14 @@ run() {
     ./build/test_arp
     ./build/test_seq
     ./build/test_chord
+    ./build/test_extras
     ./build/test_link
     mkdir -p build/test-out
     node tests/rom_frames.mjs build/test-out
     for t in romload basic banks sysex arp seq chord; do
         ./build/sim tests/$t.txt build/test-out
     done
+    node tests/extras.mjs build/test-out
 }
 tests/check_device.sh
 (cd tools && python3 -m unittest -q test_gen)

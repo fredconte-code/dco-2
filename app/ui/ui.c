@@ -7,7 +7,8 @@
  *         values as faders (an on/off one, CHORUS, as its key)
  * GRID    the 36 parameters by their number, under the JU-2's sections
  * ENV     the envelope large, its eight settings, the three ENV MODEs
- * GLOBAL  master tune, MIDI channel, velocity curve, portamento and its time, hold, stereo, restore bank
+ * GLOBAL  master tune, MIDI channel, velocity curve, portamento and its time, hold, stereo, restore bank,
+ *         Ableton Link, the presets' extras
  * ARP     the arpeggiator: mode, range, tempo (or MIDI clock's), division, gate, latch
  * SEQ     the Euclidean sequencer: four tracks as rows of steps with the playhead, and the clock row
  * CHORD   chord mode: key, scale, chord, voicing
@@ -731,6 +732,7 @@ static void global_value(const aj_app_t *a, int i, char *t)
     case GLOBAL_PORTA_TIME: int_text(a->set.porta_time, t); break;
     case GLOBAL_HOLD: aj_strcpy(t, a->hold ? "ON" : "OFF", 24); break;
     case GLOBAL_STEREO: aj_strcpy(t, a->set.mono ? "OFF" : "ON", 24); break;
+    case GLOBAL_EXTRAS: aj_strcpy(t, a->set.ignore ? "OFF" : "ON", 24); break;
     case GLOBAL_LINK:
         if (!a->set.link)
             aj_strcpy(t, "OFF", 24);
@@ -767,15 +769,16 @@ static const char *link_tempo(const aj_app_t *a)
     return t;
 }
 
-#define GLOBAL_ROW 18                          /* nine rows under the LCD: (240 - BODY_Y) / 9 */
+#define GLOBAL_ROW 16                          /* ten rows under the LCD: (240 - BODY_Y) / 10 */
 typedef char global_rows_fit[(BODY_Y + NGLOBAL * GLOBAL_ROW <= 240) ? 1 : -1];
 
 static void page_global(const aj_app_t *a)
 {
     static const char *const NAME[NGLOBAL] = {"MASTER TUNE", "MIDI CHANNEL", "VELOCITY CURVE", "PORTAMENTO",
-                                              "PORTA TIME", "HOLD", "STEREO", "RESTORE BANK", "ABLETON LINK"};
+                                              "PORTA TIME", "HOLD", "STEREO", "RESTORE BANK", "ABLETON LINK",
+                                              "PRESET EXTRAS"};
     static const char *const LCD[NGLOBAL] = {"Tune", "MIDI CH", "VELOCITY", "PORTAMENTO", "PORTA TIME", "HOLD",
-                                             "STEREO", "RESTORE", "LINK"};
+                                             "STEREO", "RESTORE", "LINK", "EXTRAS"};
     int i;
     char t[24], l1[LCD_CHARS + 1];
     header(a, "GLOBAL");
@@ -788,6 +791,7 @@ static void page_global(const aj_app_t *a)
     page_lcd(a, l1,
              a->global_sel == GLOBAL_TUNE      ? "A4 in Hz"
              : a->global_sel == GLOBAL_RESTORE ? "SAVE twice"
+             : a->global_sel == GLOBAL_EXTRAS ? "ARP SEQ CHORDS"
              : a->global_sel == GLOBAL_LINK && a->link_state == AJ_LINK_FOLLOW ? link_tempo(a)
              : a->global_sel == GLOBAL_LINK && a->link_state == AJ_LINK_FAILED ? a->link_why
              : a->global_sel == GLOBAL_LINK && a->link_state == AJ_LINK_NO_NET ? "net: page/USB"

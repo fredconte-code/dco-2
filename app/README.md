@@ -43,11 +43,11 @@ voices run at 88.2 kHz; one half-band decimator brings the mix to the FM-1's 44.
 | EDIT | The parameter grid. Held half a second: COMPARE, the stored tone against the edit |
 | ENV | The envelope's page; ENV again steps T1, L1, T2, L2, T3, L3, T4, KEY FOLLOW |
 | LFO, FX | Step through LFO RATE, LFO DELAY, DCO LFO, VCF LFO; CHORUS, CHORUS RATE |
-| SAVE | WRITE: twice within 3 s stores the edit in the current slot. On GLO, ARP, SEQ and the chord page, the settings |
+| SAVE | WRITE: twice within 3 s stores the edit and its extras (below) in the current slot, from any page but GLO, where it saves the settings |
 | ARP, SEQ, PLAY, REC | The arpeggiator, the Euclidean sequencer and chord mode, as DWGS-8000's (`ui/arp.c`, `ui/seq.c`, `ui/chord.c`) |
-| GLO | Master tune (the JU-2's display: 442.0 Hz at the middle), MIDI channel, velocity curve, portamento and its time, hold, stereo chorus, restore bank (SAVE twice), Ableton Link (below) |
+| GLO | Master tune (the JU-2's display: 442.0 Hz at the middle), MIDI channel, velocity curve, portamento and its time, hold, stereo chorus, restore bank (SAVE twice), Ableton Link and PRESET EXTRAS (below) |
 | MIDI | Notes, pitch bend, modulation, aftertouch, CC 5 and 65 (portamento), CC 64 (hold), to the OS as the JU-2 takes them. Bank select (CC 0, 0..7: A..H) and program change (0..63 in that bank, 64..127 the next) are the app's: they never reach the OS, whose program change loads its own presets. Volume is the app's too: the MASTER knob or CC 7, whichever moved last, told to the computer as CC 7 |
-| SysEx (USB) | The JU-2's: APR (a whole tone, 36 parameters and the name) and IPR (one parameter) into the edit; DCO-2's (`F0 7D 44 43`): `06` asks for the edit as an APR, `07 PP` writes the edit to tone PP of the current bank (reply `7E 00` done, `7E 01` failed), `08 OO TT` sets the keys' octave (`OO` 0..4: -2..+2) and KEY TRANSPOSE (`TT` 0..24: -12..+12 semitones, `7F` the next key sets it), told back the same way; `09` asks for the render's load (the longest block since the last ask, per mille of its time; the platform's smoothed load, %; xruns); the ROM loader's (`ui/romload.h`, commands 01..05). Out, as the panel changes: an IPR for one value, an APR when several change at once (COMPARE) or the name does, bank select and program change when another tone plays |
+| SysEx (USB) | The JU-2's: APR (a whole tone, 36 parameters and the name) and IPR (one parameter) into the edit; DCO-2's (`F0 7D 44 43`): `06` asks for the edit as an APR, `07 PP` writes the edit to tone PP of the current bank (reply `7E 00` done, `7E 01` failed), `08 OO TT` sets the keys' octave (`OO` 0..4: -2..+2) and KEY TRANSPOSE (`TT` 0..24: -12..+12 semitones, `7F` the next key sets it), told back the same way; `09` asks for the render's load (the longest block since the last ask, per mille of its time; the platform's smoothed load, %; xruns); the extras' (below): `F0 7D 44 43 0A PP` asks for tone PP's extras in the current bank (`7F`: the ones in use) and `F0 7D 44 43 0A 7F 01 ..` puts extras in use; `F0 7D 44 43 0B PP` writes the edit with the extras in use, as SAVE does, `0B PP 00` with none, `0B PP 01 ..` with the ones given (answered `0B PP 00` done, `01` failed); the ROM loader's (`ui/romload.h`, commands 01..05). Out, as the panel changes: an IPR for one value, an APR when several change at once (COMPARE) or the name does, bank select and program change when another tone plays |
 | Power-on | The LED beam (`ui/beam.c`) and the boot screen: the DCO-2 lettering over the DCO's eight waves |
 
 The eight banks are one flash object each (`DOB1`, 64 records of 32 bytes; A..D at 0xD4000..0xDA000, E..H at
@@ -62,6 +62,28 @@ envelope and LFO times log-linear between a few chosen points (an attack of 4 ms
 square-law depth curve, portamento from 25 ms to 6 s an octave, and equal-tempered DCO words with A4 where the JU-2's OS
 puts it (442.0 Hz at the middle of the master tune, 440.0 at 0x6C). `tools/test_gen.py` checks their shape and that the
 C and JSON are up to date.
+
+## The presets' extras
+
+Each tone keeps the arpeggiator, the sequencer, the chords and the tempo beside its sound (`ui/extras.c`: 27 bytes a
+tone, after the 64 tones in the bank's own object). Choosing the tone brings them back: the arpeggiator and the chords
+on if they were, the sequencer's pattern waiting for PLAY, or taken over if the sequencer runs; nothing starts by itself.
+The tempo counts unless Link or a MIDI clock leads. A tone without extras plays with the player's own settings again,
+as they were before a tone's came; those are what SAVE on GLOBAL keeps. GLO's PRESET EXTRAS off leaves every tone's
+aside. `07 PP` (1.0.0's page) writes the tone alone: its place's extras stay only while the tone is the same.
+
+**1.0.0's banks and settings** are read as they are, and a bank is stored in 1.0.0's format for as long as none of its
+tones has extras; the settings always are. A bank with extras is not recognised by 1.0.0: going back to it, the build's
+tones show in its place. Back the banks up on the page first.
+
+**The files.** `.calpreset` (a provisional name) is for all of Conte Audio Lab's synths: SysEx messages in a row, the first
+with the synth's name, then each preset's sound as the synth itself sends it and a record with its extras
+(`web/calpreset.mjs`). `.syx` has the sounds alone. The page reads both and refuses another synth's.
+
+**On an FM-1** (2026-12-18): installed over 1.0.0, with four tones written by it, every tone of the eight banks read back the
+same; extras saved over SysEx and on ARP's page came back on changing tones and after a restart; a bank went through the
+page to a `.calpreset` and back, the same. The flash is erased in windows of 1 ms (`FM1B_ERASE_SLICED`), so a SAVE is not
+heard: no late block in saves with the sequencer running, with six voices held and under the arpeggiator.
 
 ## Ableton Link
 
@@ -94,7 +116,7 @@ MODIFY choose what the dial turns, as the JU-2's do, and the name is typed on th
 CC 7 and CC 65, and VOLUME follows the FM-1's (its MASTER knob or the last CC 7, whichever moved last, told as CC 7);
 OCT TRANSPOSE and KEY TRANSPOSE are the FM-1's own (for its keys and for a MIDI keyboard played through the page, and
 they follow its OCT buttons); CHORD MEMORY acts on that keyboard. The other tabs load
-the player's OS ROM (`web/romsysex.mjs`), send and back up tones (APRs and bulk dumps, `.syx`), install the own
+the player's OS ROM (`web/romsysex.mjs`), send and save tones and groups (`web/calpreset.mjs`: `.calpreset` with the extras, or APRs and bulk dumps, `.syx`), install the own
 banks and join the Wi-Fi network for Ableton Link (above; `tests/wifi.mjs` checks its frames). `web/params.mjs` holds the parameters and the MIDI; `tests/params.mjs` checks them against the engine and the
 screens. `tools/web_assets.py` writes `web/lcdfont.mjs` from the firmware's LCD font. Serve it with
 `python3 -m http.server -d web`.
@@ -113,7 +135,8 @@ ALPHAJUNO_DATA=<material folder> ./run_tests.sh   # also renders a preset of the
 
 `tests/romload.txt` starts on the own tables; the other scripts start by loading the stand-in OS ROM that
 `tests/rom_frames.mjs` writes (the synthetic image's table shapes, one tone in all 64 presets), so they run without
-Roland data; `tests/romload_real.txt` loads the user's.
+Roland data; `tests/romload_real.txt` loads the user's. `tests/extras.mjs` (with `tests/test_extras.c`) checks the presets'
+extras: 1.0.0's banks and settings, the panel, a restart, SysEx and a bank through a `.calpreset`.
 
 `build/trace` prints what the OS part does, half loop by half loop, on a synthetic image (tables of our own shapes
 and random tones) or on a ROM; `tests/test_engine.c` keeps the checksum of that session, the value the reference

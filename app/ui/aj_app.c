@@ -278,30 +278,39 @@ static int bank_obj(int b) { return b < 4 ? STORE_BANK_A + b : STORE_BANK_E + b 
 static struct {
     uint32_t magic;
     uint8_t rec[AJ_PROGRAMS][32];   /* a bulk dump's records: the 31 bytes and a zero */
+    uint8_t extras[AJ_PROGRAMS][PX_BYTES];   /* stored when a program has any: without them, as 1.0.0 */
 } bank_buf;
+#define BANK_SOUNDS __builtin_offsetof(__typeof__(bank_buf), extras)
+typedef char bank_fits_an_object[sizeof bank_buf <= 3840u ? 1 : -1];
 
 /* bank b into RAM: what the build gives, then what was written in the store over it */
 static void bank_load(aj_app_t *a, int b)
 {
-    int i;
+    int i, n;
     bank_defaults(a, b);
+    memset(a->extras, 0, sizeof a->extras);
     a->bank_loaded = b;
-    if (!a->store.load || a->store.load(bank_obj(b), &bank_buf, sizeof bank_buf) != (int)sizeof bank_buf
-        || bank_buf.magic != BANK_MAGIC)
+    memset(&bank_buf, 0, sizeof bank_buf);
+    n = a->store.load ? a->store.load(bank_obj(b), &bank_buf, sizeof bank_buf) : -1;
+    if ((n != (int)sizeof bank_buf && n != (int)BANK_SOUNDS) || bank_buf.magic != BANK_MAGIC)
         return;
+    memcpy(a->extras, bank_buf.extras, sizeof a->extras);
     for (i = 0; i < AJ_PROGRAMS; i++)
         aj_program_decode(&a->bank[i], bank_buf.rec[i]);
 }
 
 static int bank_save(aj_app_t *a)               /* the bank in RAM */
 {
-    int i;
+    uint32_t i, n = BANK_SOUNDS;
     bank_buf.magic = BANK_MAGIC;
+    memcpy(bank_buf.extras, a->extras, sizeof bank_buf.extras);
     for (i = 0; i < AJ_PROGRAMS; i++) {
         aj_program_encode(&a->bank[i], bank_buf.rec[i]);
         bank_buf.rec[i][31] = 0;
+        if (bank_buf.extras[i][0])
+            n = sizeof bank_buf;
     }
-    return a->store.save ? a->store.save(bank_obj(a->bank_loaded), &bank_buf, sizeof bank_buf) : -1;
+    return a->store.save ? a->store.save(bank_obj(a->bank_loaded), &bank_buf, n) : -1;
 }
 
 /* a bank back to what the build gives: its object emptied, so the programs written there are gone */
@@ -331,6 +340,24 @@ static void settings_defaults(aj_settings_t *s)
     chord_defaults(&s->chord);
 }
 
+/* the extras in use, and others in their place (the audio thread told what changes) */
+static px_set_t extras_now(const aj_app_t *a)
+{
+    px_set_t s;
+    s.arp = a->set.arp;
+    s.seq = a->set.seq;
+    s.chord = a->set.chord;
+    s.on = (uint8_t)((a->arp_on ? PX_ARP : 0) | (a->chord_on ? PX_CHORD : 0));
+    return s;
+}
+
+static void set_extras(aj_settings_t *to, const px_set_t *s)
+{
+    to->arp = s->arp;
+    to->seq = s->seq;
+    to->chord = s->chord;
+}
+
 static int settings_load(aj_app_t *a)          /* 1 loaded, 0 the defaults */
 {
     aj_settings_t *s = &a->set;
@@ -339,7 +366,7 @@ static int settings_load(aj_app_t *a)          /* 1 loaded, 0 the defaults */
     n = a->store.load ? a->store.load(STORE_SETTINGS, s, sizeof *s) : -1;
     if (n != (int)sizeof *s || s->magic != SETTINGS_MAGIC || s->midi_ch > 16 || s->velocity < -5 || s->velocity > 5
         || s->bank >= AJ_BANKS || s->prog >= AJ_PROGRAMS || s->octave < -2 || s->octave > 2 || s->porta > 1
-        || s->porta_time > 127 || s->mono > 1 || s->link > 1 || !arp_cfg_valid(&s->arp) || !seq_cfg_valid(&s->seq)
+        || s->porta_time > 127 || s->mono > 1 || s->link > 1 || s->ignore > 1 || !arp_cfg_valid(&s->arp) || !seq_cfg_valid(&s->seq)
         || !chord_cfg_valid(&s->chord)) {
         settings_defaults(s);
         return 0;
@@ -347,7 +374,13 @@ static int settings_load(aj_app_t *a)          /* 1 loaded, 0 the defaults */
     return 1;
 }
 
-static int settings_save(aj_app_t *a) { return a->store.save ? a->store.save(STORE_SETTINGS, &a->set, sizeof a->set) : -1; }
+static int settings_save(aj_app_t *a)          /* with the player's own extras, not a preset's in use */
+{
+    const px_set_t now = extras_now(a);
+    aj_settings_t to_store = a->set;
+    set_extras(&to_store, px_own(&a->use, &now));
+    return a->store.save ? a->store.save(STORE_SETTINGS, &to_store, sizeof to_store) : -1;
+}
 
 /* ------------------------------------------------------------------ program --- */
 void aj_app_say(aj_app_t *a, const char *l1, const char *l2)
@@ -356,6 +389,79 @@ void aj_app_say(aj_app_t *a, const char *l1, const char *l2)
     aj_strcpy(a->msg[1], l2 ? l2 : "", sizeof a->msg[1]);
     a->msg_until = a->now + SAY_MS;
     a->dirty = 1;
+}
+
+static void release_keys(aj_app_t *a)
+{
+    int k;
+    for (k = 0; k < NKEY; k++)
+        if (a->keys >> k & 1u)
+            push(a, CMD_NOTE_OFF, a->key_note[k], 0, 0);
+    a->keys = 0;
+}
+
+static void push_extra(aj_app_t *a, int f, int v)      /* a setting by PX_*'s number: its rows' order on the pages */
+{
+    if (f < PX_TRACK)
+        push(a, CMD_ARP_CFG, ARPF_MODE + f, v, 0);
+    else if (f < PX_SEQ_DIV)
+        push(a, CMD_SEQ_CFG, f - PX_TRACK, v, 0);
+    else if (f < PX_KEY)
+        push(a, CMD_SEQ_CFG, SEQ_TRACKS * NSEQF + SEQC_DIV + f - PX_SEQ_DIV, v, 0);
+    else
+        push(a, CMD_CHORD_CFG, CHORDF_KEY + f - PX_KEY, v, 0);
+}
+
+static void extras_put(aj_app_t *a, const px_set_t *s)   /* in use from now on; the sequencer plays on, or waits for PLAY */
+{
+    const px_set_t now = extras_now(a);
+    const int turned = now.on ^ s->on;
+    int f;
+    if (px_same(&now, s))
+        return;
+    if (turned) {                                  /* what sounds now ends first: no note left on either side */
+        release_keys(a);
+        push(a, CMD_ALL_OFF, 0, 0, 0);
+    }
+    set_extras(&a->set, s);
+    for (f = 0; f < PX_NFIELD; f++)
+        if (px_get(&now, f) != px_get(s, f))
+            push_extra(a, f, px_get(s, f));
+    a->arp_on = (s->on & PX_ARP) != 0;
+    a->chord_on = (s->on & PX_CHORD) != 0;
+    if (turned & PX_ARP)
+        push(a, CMD_ARP_ON, a->arp_on, 0, 0);
+    if (turned & PX_CHORD)
+        push(a, CMD_CHORD_ON, a->chord_on, 0, 0);
+    a->dirty = 1;
+}
+
+static void extras_recall(aj_app_t *a)         /* the program playing: its extras, or the player's own */
+{
+    px_set_t live = extras_now(a), preset;
+    px_arrive(&a->use, !a->set.ignore && px_unpack(a->extras[a->prog], &preset) ? &preset : 0, &live);
+    extras_put(a, &live);
+}
+
+static void extras_ignore(aj_app_t *a, int on)
+{
+    if (a->set.ignore == on)
+        return;
+    a->set.ignore = (uint8_t)on;
+    if (on) {
+        px_set_t live = extras_now(a);
+        px_leave(&a->use, &live);
+        extras_put(a, &live);
+    } else {
+        extras_recall(a);
+    }
+}
+
+int aj_app_extras(const aj_app_t *a)
+{
+    const px_set_t now = extras_now(a);
+    px_set_t s;
+    return !px_unpack(a->extras[a->prog], &s) ? 0 : px_same(&s, &now) ? 2 : 1;
 }
 
 void aj_app_load_program(aj_app_t *a, int bank, int prog)
@@ -370,6 +476,7 @@ void aj_app_load_program(aj_app_t *a, int bank, int prog)
     a->set.bank = (uint8_t)a->bank_sel;
     a->set.prog = (uint8_t)a->prog;
     push_program(a, &a->edit, 1);
+    extras_recall(a);
     a->prog_shown_until = a->now + 1500u;
     a->dirty = 1;
 }
@@ -422,10 +529,31 @@ void aj_app_set_param(aj_app_t *a, int param, int value)
     a->dirty = 1;
 }
 
-static int write_program(aj_app_t *a)          /* 0 written */
+/* the edit buffer to program `prog` of the bank playing, which plays then, with the extras as `extras` says (*given:
+ * WRITE_THESE's); 0 written */
+enum { WRITE_SOUND, WRITE_IN_USE, WRITE_NONE, WRITE_THESE };
+static int write_program(aj_app_t *a, int prog, int extras, const px_set_t *given)
 {
     char t[24] = "WRITTEN ";
-    int n = aj_program_number(a->prog);
+    int n = aj_program_number(prog), from = a->prog;
+    uint8_t *x = a->extras[prog];
+    compare_off(a);
+    a->prog = prog;
+    a->set.prog = (uint8_t)prog;
+    if (extras == WRITE_IN_USE && a->set.ignore) {     /* (ignored: those the program playing has go along) */
+        if (from != prog)
+            memcpy(x, a->extras[from], PX_BYTES);
+    } else if (extras == WRITE_IN_USE) {
+        const px_set_t now = extras_now(a);
+        px_pack(x, &now);
+        px_taken(&a->use);
+    } else if (extras == WRITE_THESE) {
+        px_pack(x, given);
+    } else if (extras == WRITE_NONE || memcmp(a->bank[prog].p, a->edit.p, AJ_NPARAM) != 0) {
+        memset(x, 0, PX_BYTES);                /* (another sound, from what knows nothing of them) */
+    }
+    if (extras == WRITE_NONE || extras == WRITE_THESE || (extras == WRITE_SOUND && from != prog))
+        extras_recall(a);
     a->bank[a->prog] = a->edit;
     a->stored = a->edit;
     a->edited = 0;
@@ -443,15 +571,6 @@ static int write_program(aj_app_t *a)          /* 0 written */
 }
 
 /* ------------------------------------------------------------------ controls --- */
-static void release_keys(aj_app_t *a)
-{
-    int k;
-    for (k = 0; k < NKEY; k++)
-        if (a->keys >> k & 1u)
-            push(a, CMD_NOTE_OFF, a->key_note[k], 0, 0);
-    a->keys = 0;
-}
-
 static void set_octave(aj_app_t *a, int o)
 {
     char t[3];
@@ -509,6 +628,7 @@ static void global_change(aj_app_t *a, int delta)
         push(a, CMD_MONO, a->set.mono, 0, 0);
         break;
     case GLOBAL_LINK: a->set.link = delta > 0; break;   /* ALGO up on, down off (app.c starts the Wi-Fi) */
+    case GLOBAL_EXTRAS: extras_ignore(a, delta < 0); break;   /* ALGO up on, down off */
     case GLOBAL_RESTORE:                           /* ALGO: the bank */
         a->restore_bank = clampi(a->restore_bank + delta, 0, AJ_BANKS - 1);
         a->write_armed = 0;
@@ -736,11 +856,11 @@ static void save_pressed(aj_app_t *a)
             aj_app_say(a, t, "SAVE AGAIN");
             a->msg_until = a->now + WRITE_WINDOW_MS;
         }
-    } else if (a->page == PAGE_GLOBAL || a->page == PAGE_ARP || a->page == PAGE_SEQ || a->page == PAGE_CHORD) {
+    } else if (a->page == PAGE_GLOBAL) {
         int ok = settings_save(a) == 0;
         aj_app_say(a, ok ? "SETTINGS" : "SAVE", ok ? "SAVED" : "FAILED");
     } else if (a->write_armed && a->now - a->write_armed < WRITE_WINDOW_MS) {
-        write_program(a);
+        write_program(a, a->prog, WRITE_IN_USE, 0);
     } else {
         int n = aj_program_number(a->prog);
         a->write_armed = a->now ? a->now : 1;
@@ -901,13 +1021,19 @@ static int apr_out(aj_app_t *a, uint8_t *out, const aj_program_t *p)
     return AJ_SYSEX_APR;
 }
 
-static int own_reply(uint8_t *out, int code)
+static int own_head(uint8_t *out, int cmd)
 {
     out[0] = 0xF0;
     out[1] = 0x7D;
     out[2] = 0x44;
     out[3] = 0x43;
-    out[4] = 0x7E;
+    out[4] = (uint8_t)cmd;
+    return 5;
+}
+
+static int own_reply(uint8_t *out, int code)
+{
+    own_head(out, 0x7E);
     out[5] = (uint8_t)code;
     out[6] = 0xF7;
     return 7;
@@ -932,6 +1058,64 @@ static void apr_in(aj_app_t *a, const uint8_t *d)
     aj_app_say(a, "SYSEX", "LOADED");
 }
 
+#define EXTRAS_BYTES (2u + 2u * PX_NFIELD)     /* 01 ON VALUE(2) .. */
+static int extras_in(const uint8_t *p, px_set_t *s)
+{
+    int f;
+    if (p[0] != 1 || p[1] & ~(PX_ARP | PX_CHORD))
+        return 0;
+    px_defaults(s);
+    s->on = p[1];
+    for (f = 0; f < PX_NFIELD; f++)
+        if (!px_set(s, f, p[2 + 2 * f] << 7 | p[3 + 2 * f]))
+            return 0;
+    return 1;
+}
+
+static int extras_sysex(aj_app_t *a, const uint8_t *p, uint32_t n, uint8_t *out)   /* 0A */
+{
+    px_set_t s = extras_now(a);
+    int i = own_head(out, 0x0A), f, has = 1;
+    if (n == 5 + EXTRAS_BYTES && p[4] == AJ_IN_USE) {
+        if (!extras_in(p + 5, &s))
+            return 0;
+        extras_put(a, &s);
+        px_taken(&a->use);
+    } else if (n != 5 || (p[4] >= AJ_PROGRAMS && p[4] != AJ_IN_USE)) {
+        return -1;
+    } else if (p[4] != AJ_IN_USE) {
+        has = px_unpack(a->extras[p[4]], &s);
+    }
+    out[i++] = p[4];
+    out[i++] = (uint8_t)has;
+    out[i++] = has ? s.on : 0;
+    for (f = 0; f < PX_NFIELD; f++) {
+        const int v = has ? px_get(&s, f) : 0;
+        out[i++] = (uint8_t)(v >> 7);
+        out[i++] = (uint8_t)(v & 0x7F);
+    }
+    out[i++] = 0xF7;
+    return i;
+}
+
+static int write_sysex(aj_app_t *a, const uint8_t *p, uint32_t n, uint8_t *out)   /* 0B */
+{
+    px_set_t s;
+    int i = own_head(out, 0x0B), how = WRITE_IN_USE;
+    if (n < 5 || p[4] >= AJ_PROGRAMS)
+        return -1;
+    if (n == 6 && p[5] == 0)
+        how = WRITE_NONE;
+    else if (n == 5 + EXTRAS_BYTES && extras_in(p + 5, &s))
+        how = WRITE_THESE;
+    else if (n != 5)
+        return -1;
+    out[i++] = p[4];
+    out[i++] = write_program(a, p[4], how, &s) != 0;
+    out[i++] = 0xF7;
+    return i;
+}
+
 int aj_app_sysex(aj_app_t *a, const uint8_t *p, uint32_t n, uint8_t *out)
 {
     uint32_t i;
@@ -942,20 +1126,15 @@ int aj_app_sysex(aj_app_t *a, const uint8_t *p, uint32_t n, uint8_t *out)
             return apr_out(a, out, &a->edit);
         }
         if (p[3] == 0x07 && n == 5 && p[4] < AJ_PROGRAMS) {
-            compare_off(a);
-            a->prog = p[4];
-            a->set.prog = (uint8_t)a->prog;
-            return own_reply(out, write_program(a) == 0 ? 0 : 1);
+            return own_reply(out, write_program(a, p[4], WRITE_SOUND, 0) == 0 ? 0 : 1);
         }
+        if (p[3] == 0x0A || p[3] == 0x0B)
+            return p[3] == 0x0A ? extras_sysex(a, p, n, out) : write_sysex(a, p, n, out);
         if (p[3] == 0x09 && n == 4) {
             uint32_t peak = a->load_peak;
             a->load_peak = 0;
             peak = peak > 0x3FFFu ? 0x3FFFu : peak;
-            out[0] = 0xF0;
-            out[1] = 0x7D;
-            out[2] = 0x44;
-            out[3] = 0x43;
-            out[4] = 0x09;
+            own_head(out, 0x09);
             out[5] = (uint8_t)(peak & 0x7F);
             out[6] = (uint8_t)(peak >> 7);
             out[7] = (uint8_t)(a->load_avg > 127u ? 127u : a->load_avg);
@@ -1028,11 +1207,7 @@ int aj_app_tx(aj_app_t *a, uint8_t *out)
     }
     if (a->told_keys != keys_state(a)) {
         a->told_keys = keys_state(a);
-        out[0] = 0xF0;
-        out[1] = 0x7D;
-        out[2] = 0x44;
-        out[3] = 0x43;
-        out[4] = 0x08;
+        own_head(out, 0x08);
         out[5] = (uint8_t)(a->told_keys & 0x7F);
         out[6] = (uint8_t)(a->told_keys >> 8);
         out[7] = 0xF7;
@@ -1146,6 +1321,10 @@ void aj_app_init(aj_app_t *a, aj_synth_t *synth, const aj_store_t *store, uint32
             settings_save(a);
     }
     engine_globals(a);                             /* (the audio thread is not running yet) */
+    {
+        const px_set_t own = extras_now(a);        /* (the program's own come with it, below) */
+        px_use_init(&a->use, &own);
+    }
     a->param = HOME_PARAM;
     aj_app_load_program(a, a->set.bank, a->set.prog);
     told_all(a);

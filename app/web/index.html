@@ -74,11 +74,12 @@
     <section class="tab sheet" id="tab-tones" hidden><div class="page two">
       <div>
         <h2>Send tones</h2>
-        <p>A <code>.syx</code> file of Alpha Juno or MKS-50 tones: single tones (APR) or a bulk dump of a whole
-          bank. One tone goes to the edit buffer; more are written into the group you choose, from 11 on.</p>
+        <p>A <code>.calpreset</code> saved here, tones and extras, or a <code>.syx</code> file of Alpha Juno or MKS-50
+          tones: single tones (APR) or a bulk dump of a whole bank. One tone goes to the edit buffer; more are written
+          into the group you choose, from 11 on.</p>
         <label class="drop small-drop" id="syx-drop">
-          <input type="file" id="syx-file" accept=".syx,.SYX">
-          <span id="syx-name">Pick a .syx</span>
+          <input type="file" id="syx-file" accept=".calpreset,.syx,.SYX">
+          <span id="syx-name">Pick a .calpreset or a .syx</span>
         </label>
         <div class="actions">
           <select id="syx-bank" aria-label="Group to write to"></select>
@@ -87,14 +88,16 @@
         </div>
       </div>
       <div>
-        <h2>Back up a group</h2>
-        <p>Reads the 64 tones of a group, one by one, and saves them as a bulk dump (<code>.syx</code>) you can
-          send back later, here or to an Alpha Juno or an MKS-50.</p>
+        <h2>Save to this computer</h2>
+        <p>The tone playing, as it is now, or the 64 tones of a group. <code>.calpreset</code> keeps each one's extras
+          too: the arpeggiator, the sequencer, the chords and the tempo. <code>.syx</code> keeps the tone alone (a group
+          as a bulk dump), for an Alpha Juno, an MKS-50 or another editor.</p>
         <div class="actions">
-          <select id="bak-bank" aria-label="Group to back up"></select>
-          <button class="btn" id="bak-go">Back up</button>
-          <span id="bak-status" class="status"></span>
+          <select id="bak-what" aria-label="What to save"></select>
+          <button class="btn" id="bak-all">Tone and extras</button>
+          <button class="btn" id="bak-sound">Tone alone</button>
         </div>
+        <span id="bak-status" class="status"></span>
       </div>
     </div></section>
 
