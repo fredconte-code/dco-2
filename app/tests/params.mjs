@@ -45,7 +45,9 @@ const tone = { values: PARAMS.map((p, i) => (p.max * (i + 3)) % (p.max + 1)), na
 const aprFrame = Uint8Array.from(sx.apr(5, tone.values, tone.name));
 check(aprFrame.length === 54 && same(aprIn(aprFrame), tone), "an APR read back");
 check(same(iprIn(Uint8Array.from(sx.ipr(2, 19, 15))), [[19, 15]]) && same(iprIn(Uint8Array.from(sx.ipr(0, 5, 12))),
-  [[5, 12]]), "an IPR read back, the four-bit ones in the top bits");
+  [[5, 12]]), "an IPR read back, the depths in the top bits");
+check(sx.ipr(0, 5, 12).at(-2) === 12 && sx.ipr(2, 19, 15).at(-2) === 120,
+  "on the wire: BEND RANGE raw 0-12, a depth shifted into 0-127");
 check(iprIn(aprFrame) === null && aprIn(Uint8Array.from(sx.ipr(0, 1, 1))) === null, "an APR is not an IPR");
 check(writeReplyIn(Uint8Array.from([0xf0, 0x7d, 0x44, 0x43, 0x7e, 0, 0xf7])) === 0 &&
   writeReplyIn(aprFrame) === null, "a write's answer");

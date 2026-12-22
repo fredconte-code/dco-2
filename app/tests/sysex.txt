@@ -3,8 +3,8 @@
 sysexfile build/test-out/rom-ok.syx
 wait 100
 expect program 11
-# an APR: into the edit buffer, the four-bit values as 0-127 (KEY FOLLOW 0x40: 8, BENDER 0x10: 2)
-sysex 4135002320010000000001000100000100000000000040100000400064004000007F206020502000401012181204173E13041213
+# an APR: into the edit buffer, the depth values as 0-127 (KEY FOLLOW 0x40: 8), BENDER raw (0x02: 2)
+sysex 4135002320010000000001000100000100000000000040100000400064004000007F206020502000400212181204173E13041213
 expect reply_len 0
 expect edited 1
 expectname SYSEX TEST
@@ -20,7 +20,7 @@ expect reply_len 54
 expect reply_2 53
 expect reply_23 64
 expect reply_27 64
-expect reply_42 16
+expect reply_42 2
 expect reply_43 18
 # an IPR: cutoff (the APR's 16), then two pairs at once: resonance (17) and VCA level (22)
 sysex 4136002320011020
