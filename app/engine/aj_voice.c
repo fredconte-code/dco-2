@@ -13,7 +13,7 @@ aj_model_t aj_model = {
     1.0f,                      /* MODEL: the CVs' sample-and-hold smoothing, ms */
     1.7f, 5.3f,                /* MODEL: the BBDs' delay range, ms (a Juno-60's; the JU-2's clock law is unknown) */
     0.8f,                      /* MODEL: the chorus's wet level against the dry */
-    AJ_HZ_PER_WORD_8_DISPLAY,  /* the pitch scale: the TUNE display's (rea.md, "Pitch") */
+    AJ_HZ_PER_WORD_8,          /* the pitch scale: the DCO's clock */
 };
 
 #define US 1000000             /* until_tick's units a sample: us x AJ_RATE */

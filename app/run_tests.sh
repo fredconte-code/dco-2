@@ -30,7 +30,7 @@ run
 if [ -n "$ALPHAJUNO_DATA" ]; then
     ROM="$ALPHAJUNO_DATA/roms/raw/Roland_Alpha_Juno-2_v2.5U_IC24.BIN"
     ./build_host.sh
-    ./build/test_engine
+    ./build/test_engine "$ROM"
     node tests/rom_frames.mjs build/test-out "$ROM"
     ./build/sim tests/romload_real.txt build/test-out
     ./build/render "$ROM" 11 48,55,60,64,67,72 3 2 build/test-out/p11.wav

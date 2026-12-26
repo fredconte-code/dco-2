@@ -69,8 +69,8 @@ static void test_laws(void)
     CHECK(fabsf(aj_cutoff_hz(4095) / 29746.387f - 1.0f) < 1e-5f, "cutoff at full scale: %g", aj_cutoff_hz(4095));
     CHECK(aj_feedback(0) == 1.0f && fabsf(aj_feedback(2048) - 2.25f) < 1e-6f, "feedback");
     CHECK(fabsf(aj_feedback(4095) - 3.49939f) < 1e-4f, "feedback at full scale: %g", aj_feedback(4095));
-    CHECK(fabsf(aj_dco_hz(4674, 1) - 442.0f) < 1e-3f, "the TUNE display's A4: %g", aj_dco_hz(4674, 1));
-    CHECK(fabsf(aj_dco_hz(4674, 3) - 110.5f) < 1e-3f && fabsf(aj_dco_hz(4674, 0) - 884.0f) < 1e-2f, "ranges");
+    CHECK(fabsf(aj_dco_hz(4944, 1) - 442.03f) < 1e-2f, "the OS ROM's A4 word: %g", aj_dco_hz(4944, 1));
+    CHECK(fabsf(aj_dco_hz(4944, 3) - 110.507f) < 1e-2f && fabsf(aj_dco_hz(4944, 0) - 884.06f) < 1e-2f, "ranges");
 }
 
 static void test_wave_levels(void)
@@ -369,15 +369,15 @@ static void own_tone(aj_program_t *p, uint8_t rec[AJ_TONE_BYTES], int lfo_rate, 
     aj_program_encode(p, rec);
 }
 
-/* voice A's word after a note settles, at a master tune */
-static int own_word(int note, int tune)
+/* voice A's word after a note settles, at a master tune, on a ROM's tables */
+static int settled_word(const aj_rom_t *tables, int note, int tune)
 {
     static aj_os_t os;
     aj_writes_t w;
     aj_program_t p;
     uint8_t rec[AJ_TONE_BYTES];
     int i;
-    aj_os_init(&os, &AJ_OWN_ROM, 0);
+    aj_os_init(&os, tables, 0);
     os.ram[AJ_RAM_MASTER_TUNE] = (uint8_t)tune;
     own_tone(&p, rec, 64, 0);
     aj_os_load_tone(&os, rec, 0);
@@ -385,6 +385,41 @@ static int own_word(int note, int tune)
     for (i = 0; i < 20; i++)
         aj_os_half_loop(&os, &w);
     return w.word[0];
+}
+
+static int own_word(int note, int tune) { return settled_word(&AJ_OWN_ROM, note, tune); }
+
+/* A loaded OS ROM plays in the same key as our own tables (issue #4: it sounded a semitone up). The stand-in's words
+ * start at 127, as the JU-2's do, and round from there: within 15 cents of the ROM's. */
+static void test_rom_pitch(void)
+{
+    static const int NOTES[] = {36, 53, 60, 69, 84};
+    unsigned i;
+    for (i = 0; i < sizeof NOTES / sizeof NOTES[0]; i++) {
+        float own = aj_dco_hz((uint16_t)own_word(NOTES[i], 0x80), 1);
+        float image = aj_dco_hz((uint16_t)settled_word(&rom, NOTES[i], 0x80), 1);
+        float cents = 1200.0f * log2f(image / own);
+        CHECK(fabsf(cents) < 15.0f, "note %d: %.2f Hz on a ROM, %.2f on our tables (%.0f cents)", NOTES[i], image, own,
+              cents);
+    }
+}
+
+/* the player's own OS ROM (a developer's check, run_tests.sh): A4 where its TUNE display says */
+static void test_real_rom_pitch(const char *path)
+{
+    static uint8_t os[AJ_ROM_BYTES];
+    static aj_rom_t real;
+    FILE *f = fopen(path, "rb");
+    int ok = f && fread(os, 1, sizeof os, f) == sizeof os && aj_rom_from_image(&real, os, sizeof os) == 0;
+    if (f)
+        fclose(f);
+    CHECK(ok, "%s is not a 16 KiB OS ROM", path);
+    if (ok) {
+        float a4 = aj_dco_hz((uint16_t)settled_word(&real, 69, 0x80), 1);
+        float a4_440 = aj_dco_hz((uint16_t)settled_word(&real, 69, 0x6C), 1);
+        CHECK(fabsf(a4 - 442.0f) < 0.3f, "the OS ROM's A4: %.2f Hz, the display's 442.0", a4);
+        CHECK(fabsf(a4_440 - 440.0f) < 0.3f, "the OS ROM's A4 at master tune 6Ch: %.2f Hz, 440.0", a4_440);
+    }
 }
 
 static void test_own_tables(void)
@@ -398,7 +433,7 @@ static void test_own_tables(void)
     double mean = 0.0, hz;
     float a4 = aj_dco_hz((uint16_t)own_word(69, 0x80), 1), a4_440 = aj_dco_hz((uint16_t)own_word(69, 0x6C), 1);
     float a5 = aj_dco_hz((uint16_t)own_word(81, 0x80), 1), c4 = aj_dco_hz((uint16_t)own_word(60, 0x80), 1);
-    CHECK(fabsf(a4 - 442.0f) < 0.1f, "A4 at the default tune: %.2f Hz, the display's 442.0", a4);
+    CHECK(fabsf(a4 - 442.0f) < 0.15f, "A4 at the default tune: %.2f Hz, the display's 442.0", a4);
     CHECK(fabsf(a4_440 - 440.0f) < 0.15f, "A4 at master tune 6Ch: %.2f Hz, the display's 440.0", a4_440);
     CHECK(fabsf(1200.0f * log2f(a5 / a4) - 1200.0f) < 2.0f, "an octave: %.1f cents", 1200.0f * log2f(a5 / a4));
     CHECK(fabsf(1200.0f * log2f(a4 / c4) - 900.0f) < 2.0f, "C4 to A4: %.1f cents", 1200.0f * log2f(a4 / c4));
@@ -572,7 +607,7 @@ static void test_env_step(void)
     CHECK(bad == 0, "%d ticks differ from the OS's envelope, the first %d", bad, first);
 }
 
-int main(void)
+int main(int argc, char **argv)
 {
     aj_synthetic_image(img);
     aj_rom_from_image(&rom, img, AJ_ROM_BYTES);
@@ -585,6 +620,9 @@ int main(void)
     test_vcf();
     test_synth();
     test_split();
+    test_rom_pitch();
+    if (argc > 1)
+        test_real_rom_pitch(argv[1]);
     test_own_tables();
     test_chorus_smooth();
     test_math();

@@ -21,7 +21,7 @@ Felucca, and left for each of them (below).
 | The sound engine's tick: LFO and its delay, PWM and chorus triangles, portamento, the six envelopes, pitch to DCO word, every CV | `engine/aj_os.c`, a model of the OS's `$0800` that gives the same results step by step, on the same 256 bytes of internal RAM and the tables of the user's ROM |
 | MIDI in, the note queue, voice allocation (free list, retrigger, no stealing), hold, the tone load | The OS's `$2975`, `$0281`, `$2CB2`, in poly mode (mono mode and chord memory are not modelled) |
 | Timing | The main loop's two halves at their lengths in machine cycles (4,018 and 4,108 us), each running the queue, a program change, the wave switches and the latch, then the tick; `$C00C` written twice a tick |
-| DCO (MB87123) | A model: each wave from the bits of a 10-bit counter (pulse, saw, sub, chopped by higher bits or the PWM gate), band-limited with polyBLEP and polyBLAMP at every jump and change of slope. Pitch: the word times 442 / 4674 Hz at 8' (the TUNE display's A4) |
+| DCO (MB87123) | A model: each wave from the bits of a 10-bit counter (pulse, saw, sub, chopped by higher bits or the PWM gate), band-limited with polyBLEP and polyBLAMP at every jump and change of slope. Pitch: the word times 12 MHz / 2^27 at 8', for a loaded ROM's words and our own |
 | VCF and VCA (IR3R05) | A model: a 4-pole low-pass with feedback, the cutoff 360 DAC steps per octave from 11.2 Hz and the feedback 1 + 2.5 × the resonance CV, fitted to the factory recordings; the VCA linear in its CV |
 | HPF | The schematic's four paths as biquads, exact for the parts |
 | Chorus | A model: two BBD taps swept the other way from each other by the chorus LFO (DAC 15), one on each side |
