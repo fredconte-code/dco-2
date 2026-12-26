@@ -98,9 +98,9 @@ void aj_env_step(const aj_rom_t *rom, aj_env_t *e, const uint8_t rec[AJ_TONE_BYT
 #define AJ_TICK_CYCLES_B 4108  /* emulator's most common lengths (the panel's code moves them by a few cycles) */
 #define AJ_CHUNK 64            /* output samples rendered together */
 
-/* Two candidates for the pitch scale, a semitone apart (rea.md, "Pitch"). DCO-2 follows the TUNE display. */
-#define AJ_HZ_PER_WORD_8_DISPLAY (442.0f / 4674.0f)
-#define AJ_HZ_PER_WORD_8_CLOCK (12.0e6f / 134217728.0f)
+/* The pitch scale: a word is an increment at the DCO's 12 MHz clock, 2^27 a cycle at 8'. The OS ROM's word for A4
+ * at the default tune, 4944, is then 442.0 Hz, as the TUNE display says. */
+#define AJ_HZ_PER_WORD_8 (12.0e6f / 134217728.0f)
 
 typedef struct {
     float fc_at_cv_0, cv_per_octave;      /* the cutoff law (ir3r05.py) */

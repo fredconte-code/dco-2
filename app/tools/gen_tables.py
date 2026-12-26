@@ -40,7 +40,7 @@ TIME_ANCHORS = (                         # (setting, seconds): the envelope's fu
 )
 SEMITONES = 107                          # the word table's length (aj_engine.h)
 A4_INDEX = 63 + 74 / 256                 # MIDI 69 at the default tune: (73 << 8) + 0x3200 - 0x3BB6 (aj_os.c)
-A4_WORD = 4674                           # the word that sounds 442.0 Hz at 8' (aj_voice.c aj_dco_hz)
+A4_WORD = 442.0 / (12e6 / 2 ** 27)       # the word that sounds 442.0 Hz at 8' (aj_engine.h AJ_HZ_PER_WORD_8)
 PORTA_FAST, PORTA_SLOW = 0.025, 6.0      # s: an octave's glide at PORTAMENTO TIME 0 and 127
 
 
