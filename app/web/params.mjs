@@ -64,18 +64,22 @@ const charCode = (c) => { const i = CHARS.indexOf(c); return i < 0 ? 62 : i; };
 export const APR_ORDER = [3, 17, 22, 6, 7, 8, 0, 9, 10, 13, 24, 1, 2, 4, 11, 12, 14, 15, 18, 16, 19, 20, 21, 23, 26, 27,
   28, 29, 30, 31, 32, 33, 34, 35, 25, 5];
 const APR_SCALED = new Set([4, 19, 20, 23, 35]);
-export const aprValue = (i, v) => (APR_SCALED.has(i) ? v << 3 : v);
-export const fromApr = (i, a) => Math.min(PARAMS[i].max, APR_SCALED.has(i) ? a >> 3 : a);
+const BEND = 5;
+// shiftBend: for DCO-2 1.0.0 to 1.1.1, which sent and took BEND RANGE shifted too (2 as 16). Past 12 it is one of
+// theirs, in a file or from the FM-1: read as they meant it
+export const aprValue = (i, v, shiftBend = false) => (APR_SCALED.has(i) || (i === BEND && shiftBend) ? v << 3 : v);
+export const fromApr = (i, a) =>
+  Math.min(PARAMS[i].max, APR_SCALED.has(i) || (i === BEND && a > PARAMS[BEND].max) ? a >> 3 : a);
 
 const HEAD = (kind, ch) => [0xf0, 0x41, kind, ch & 15, 0x23, 0x20, 0x01];
 const OWN = [0xf0, 0x7d, 0x44, 0x43];
 
 export const sx = {
   // ALL PARAMETERS: the 36 values in the APR's order and the name's ten characters, into the edit buffer
-  apr: (ch, values, name) => [...HEAD(0x35, ch), ...APR_ORDER.map((i) => aprValue(i, values[i])),
+  apr: (ch, values, name, shiftBend) => [...HEAD(0x35, ch), ...APR_ORDER.map((i) => aprValue(i, values[i], shiftBend)),
     ...[...cleanName(name)].map(charCode), 0xf7],
   // INDIVIDUAL PARAMETER: one value
-  ipr: (ch, index, value) => [...HEAD(0x36, ch), APR_ORDER.indexOf(index), aprValue(index, value), 0xf7],
+  ipr: (ch, index, value, shiftBend) => [...HEAD(0x36, ch), APR_ORDER.indexOf(index), aprValue(index, value, shiftBend), 0xf7],
   // DCO-2's own: the edit buffer asked for (answered with its APR); the edit buffer written to program prog of the
   // bank playing (answered 7E 00 written, 7E 01 not)
   editRequest: () => [...OWN, 0x06, 0xf7],
@@ -84,6 +88,25 @@ export const sx = {
   // own keys' as the page's keyboard's; the FM-1 tells them back the same way
   keys: (octave, transpose) => [...OWN, 0x08, octave + 2, transpose === null ? 0x7f : transpose + 12, 0xf7],
 };
+
+// the FM-1's package identity asked for whole (felucca-bsp's chip/ota.c, the installer's handshake)
+export const identityRequest = () => [0xf0, 0x00, 0x32, 0x45, 0x08, 0x00, 0x00, 0x40, 0x00, 0x7e, 0x01, 0xf7];
+// its answer, 8-bit bytes packed low bits first: 00 59 11, the length (3), the text up to a zero. The text, or null
+export function identityIn(b) {
+  const d = [];
+  for (let i = 1, acc = 0, bits = 0; i < b.length - 1; i++) {
+    acc |= b[i] << bits;
+    bits += 7;
+    if (bits >= 8) { d.push(acc & 0xff); acc >>= 8; bits -= 8; }
+  }
+  if (b[0] !== 0xf0 || b[b.length - 1] !== 0xf7 || d.length !== 34 || d[0] !== 0 || d[1] !== 0x59 || d[2] !== 0x11) return null;
+  return String.fromCharCode(...d.slice(6, 33)).split("\0")[0];
+}
+// whether that DCO-2 takes BEND RANGE raw: 1.1.2 (FM-1_2502010102) and later, and development builds (FM-1_250200)
+export function takesRawBend(identity) {
+  const release = /^FM-1_2502(\d{6})$/.exec(identity ?? "");
+  return identity === "FM-1_250200" || (release !== null && +release[1] >= 10102);
+}
 
 // the FM-1's keys' octave and transposition (F0 7D 44 43 08 oo tt F7): {octave, transpose (null: waiting for a
 // key)}, or null

@@ -577,6 +577,10 @@ static void test_params(void)
     CHECK(bad == 0, "the APR's order: every parameter once");
     CHECK(aj_apr_value(P_VCF_KEY, 15) == 120 && aj_from_apr(P_VCF_KEY, 127) == 15 && aj_from_apr(P_BEND_RANGE, 127) == 12,
           "the four-bit parameters as 0-127");
+    for (i = 0, bad = 0; i <= 12; i++)
+        bad += aj_apr_value(P_BEND_RANGE, i) != i || aj_from_apr(P_BEND_RANGE, i) != i
+               || (i > 1 && aj_from_apr(P_BEND_RANGE, i << 3) != i);
+    CHECK(bad == 0, "BEND RANGE raw, and from 2 on as 1.1.1 and before sent it: %d wrong", bad);
 }
 
 /* aj_env_step is the tick's envelope: voice A's level in the OS, a note held then released, tick by tick */

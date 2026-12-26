@@ -95,6 +95,11 @@ the host simulator and the layout.
 | `tests/run_tests.sh` | The tests, as CI and the release builder run them |
 | `fmhub.json`, `firmware.json` | The firmware described for the Firmware Hub |
 
+## Thanks
+
+To [goolkey](https://www.instagram.com/goolkey/) (lo-fi man), who tried DCO-2 with an OS ROM loaded and told us that the whole
+keyboard played a semitone up: fixed in 1.1.1.
+
 ## Licence
 
 GPL-3.0-only ([LICENSE](LICENSE)), by Conte Audio Lab. Built on fm1-base (MPL-2.0); [LICENSING.md](LICENSING.md)

@@ -7,7 +7,7 @@ import * as R from "./romsysex.mjs";
 import * as W from "./wifi.mjs";
 import { LCD_FONT } from "./lcdfont.mjs";
 import * as L from "./layout.mjs";
-import { PARAMS, NPARAM, INIT, valueText, sx, aprIn, iprIn, writeReplyIn, IN_USE, extrasRequest, extrasIn, useExtras,
+import { PARAMS, NPARAM, INIT, valueText, sx, aprIn, iprIn, writeReplyIn, identityRequest, identityIn, takesRawBend, IN_USE, extrasRequest, extrasIn, useExtras,
   writeFrame, writtenIn, cleanName, CHARS,
   NAME_LEN, BANKS, bankSelectIn, programChangeIn, volumeIn, keysIn, selectProgram, isVoiceMessage, programNumber } from "./params.mjs";
 
@@ -23,6 +23,7 @@ const state = {
   dial: "value",                                  // what the dial turns: value, select, name, time
   cursor: 0,                                      // the name's character the dial and the keys set
   extras: false,                                  // the firmware keeps the presets' extras (1.1.0 and later)
+  shiftBend: true,                                // the firmware takes BEND RANGE shifted (before 1.1.2); a later one reads both
   timeOffset: 0,                                  // ENV TIME: how far the times moved since it was pressed
 };
 
@@ -183,6 +184,9 @@ async function hello() {
   const known = expect(extrasIn, 1000);
   send(extrasRequest(IN_USE));
   state.extras = (await known) !== null;
+  const identity = expect(identityIn, 1000);
+  send(identityRequest());
+  state.shiftBend = !takesRawBend(await identity);
   link("on", st.arg === 0 ? "DCO-2 connected · own tables (no Alpha Juno-2 ROM loaded)" : "DCO-2 connected · your ROM");
   sync();
 }
@@ -213,7 +217,7 @@ function setValue(index, v) {
     flushing = true;
     requestAnimationFrame(() => {
       flushing = false;
-      if (midi.output) for (const [i, val] of pending) send(sx.ipr(CH, i, val));
+      if (midi.output) for (const [i, val] of pending) send(sx.ipr(CH, i, val, state.shiftBend));
       pending = new Map();
     });
   }
@@ -223,7 +227,7 @@ function setValue(index, v) {
 function setName(text) {
   state.name = cleanName(text);
   if (state.comparing) setCompare(false);
-  if (midi.output) send(sx.apr(CH, state.values, state.name));
+  if (midi.output) send(sx.apr(CH, state.values, state.name, state.shiftBend));
   render();
 }
 
@@ -766,7 +770,7 @@ function setCompare(on) {
   showCompare(on);
   if (!midi.output || !state.stored) return;
   const t = on ? state.stored : { values: state.values, name: state.name };
-  send(sx.apr(CH, t.values, t.name));
+  send(sx.apr(CH, t.values, t.name, state.shiftBend));
 }
 
 // the edit buffer into a program of the bank playing: with the extras in use (none given), with none (null) or with these;
@@ -906,7 +910,7 @@ async function writeTones(bank, tones, statusId, soundAlone) {
   for (const [i, t] of tones.entries()) {
     for (const m of selectProgram(CH, bank, i)) send(m);
     await sleep(60);
-    send(sx.apr(CH, t.values, t.name));
+    send(sx.apr(CH, t.values, t.name, state.shiftBend));
     if (!(await store(i, t.extras ?? null, soundAlone || !state.extras))) throw new Error(`${BANKS[bank]}-${programNumber(i)} not written`);
     status(statusId, `Writing ${BANKS[bank]}-${programNumber(i)}…`);
   }
@@ -918,7 +922,7 @@ async function sendTones() {
   if (!midi.output) { status("syx-status", "Connect the FM-1 first", "bad"); return; }
   if (picked.presets.length === 1) {
     const [one] = picked.presets;
-    send(sx.apr(CH, one.values, one.name));
+    send(sx.apr(CH, one.values, one.name, state.shiftBend));
     if (one.extras && state.extras) send(useExtras(one.extras));
     status("syx-status", `Sent to the edit buffer${extrasLeft()}`, "ok");
     sync();

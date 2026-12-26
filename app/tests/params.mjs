@@ -4,8 +4,8 @@
 // banks the page offers in range. node tests/params.mjs
 import { readFileSync } from "node:fs";
 import {
-  APR_ORDER, CHARS, INIT, NAME_LEN, PARAMS, SECTIONS, aprIn, bankSelectIn, bld, cleanName, decodeRecord, encodeRecord, keysIn,
-  iprIn, isVoiceMessage, programChangeIn, programNumber, selectProgram, sx, tonesIn, valueText, volumeIn, writeReplyIn,
+  APR_ORDER, CHARS, INIT, NAME_LEN, PARAMS, SECTIONS, aprIn, bankSelectIn, bld, cleanName, decodeRecord, encodeRecord, identityIn, keysIn,
+  iprIn, isVoiceMessage, programChangeIn, programNumber, selectProgram, sx, takesRawBend, tonesIn, valueText, volumeIn, writeReplyIn,
 } from "../web/params.mjs";
 
 const read = (path) => readFileSync(new URL(`../${path}`, import.meta.url), "utf8");
@@ -48,6 +48,15 @@ check(same(iprIn(Uint8Array.from(sx.ipr(2, 19, 15))), [[19, 15]]) && same(iprIn(
   [[5, 12]]), "an IPR read back, the depths in the top bits");
 check(sx.ipr(0, 5, 12).at(-2) === 12 && sx.ipr(2, 19, 15).at(-2) === 120,
   "on the wire: BEND RANGE raw 0-12, a depth shifted into 0-127");
+// 1.0.0 to 1.1.1 shifted BEND RANGE too: their files read back, and the page speaks to them as they do
+const oldApr = (bend) => Uint8Array.from(sx.apr(0, tone.values.with(5, bend), tone.name, true));
+check(oldApr(2).at(-12) === 16 && [2, 7, 12].every((v) => aprIn(oldApr(v)).values[5] === v) &&
+  same(iprIn(Uint8Array.from(sx.ipr(0, 5, 2, true))), [[5, 2]]), "a BEND RANGE as 1.1.1 sent it");
+const fromFm1 = "f0 00 32 45 58 01 00 00 23 4d 5a 44 79 65 06 0e 18 39 60 40 01 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 1e f7";
+check(identityIn(fromFm1.split(" ").map((h) => parseInt(h, 16))) === "FM-1_680900" && identityIn(aprFrame) === null,
+  "an identity, as an FM-1 answered it");
+check(["FM-1_2502010102", "FM-1_2502010200", "FM-1_2502020000", "FM-1_250200"].every(takesRawBend) &&
+  !["FM-1_2502010000", "FM-1_2502010101", "FM-1_250", "FM-1_680900", null].some(takesRawBend), "who takes BEND RANGE raw");
 check(iprIn(aprFrame) === null && aprIn(Uint8Array.from(sx.ipr(0, 1, 1))) === null, "an APR is not an IPR");
 check(writeReplyIn(Uint8Array.from([0xf0, 0x7d, 0x44, 0x43, 0x7e, 0, 0xf7])) === 0 &&
   writeReplyIn(aprFrame) === null, "a write's answer");

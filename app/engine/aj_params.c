@@ -52,7 +52,9 @@ int aj_apr_value(int param, int value) { return apr_scaled(param) ? value << 3 :
 
 int aj_from_apr(int param, int apr)
 {
-    int v = apr_scaled(param) ? apr >> 3 : apr;
+    /* a BEND RANGE past 12 is from DCO-2 1.0.0 to 1.1.1, which sent it shifted too (2 as 16): their files keep it */
+    int shifted = apr_scaled(param) || (param == P_BEND_RANGE && apr > AJ_PARAM[P_BEND_RANGE].max);
+    int v = shifted ? apr >> 3 : apr;
     return v > AJ_PARAM[param].max ? AJ_PARAM[param].max : v;
 }
 
