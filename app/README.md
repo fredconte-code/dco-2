@@ -121,7 +121,7 @@ CC 7 and CC 65, and VOLUME follows the FM-1's (its MASTER knob or the last CC 7,
 OCT TRANSPOSE and KEY TRANSPOSE are the FM-1's own (for its keys and for a MIDI keyboard played through the page, and
 they follow its OCT buttons); CHORD MEMORY acts on that keyboard. The other tabs load
 the player's OS ROM (`web/romsysex.mjs`), send and save tones and groups (`web/calpreset.mjs`: `.calpreset` with the extras, or APRs and bulk dumps, `.syx`), install the own
-banks and join the Wi-Fi network for Ableton Link (above; `tests/wifi.mjs` checks its frames). `web/params.mjs` holds the parameters and the MIDI; `tests/params.mjs` checks them against the engine and the
+banks and join the Wi-Fi network for Ableton Link (above; `tests/wifi.mjs` checks its frames, `tests/linktab.mjs` the tab against a stand-in FM-1). `web/params.mjs` holds the parameters and the MIDI; `tests/params.mjs` checks them against the engine and the
 screens. `tools/web_assets.py` writes `web/lcdfont.mjs` from the firmware's LCD font. Serve it with
 `python3 -m http.server -d web`.
 
