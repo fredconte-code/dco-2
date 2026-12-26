@@ -39,17 +39,20 @@ const uint8_t AJ_APR_PARAM[AJ_NPARAM] = {
     P_T4, P_ENV_KEY, P_CHORUS_RATE, P_BEND_RANGE,
 };
 
-static int four_bit(int param)
+/* the APR/IPR scaling set: the five aftertouch/key-follow depths travel in the top bits of a 0-127
+   field. BEND RANGE is nibble-packed in the tone record (NIBBLE above) but travels raw in the APR,
+   0-12 semitones, per Roland's MIDI implementation -- it is not in this set. */
+static int apr_scaled(int param)
 {
     return param == P_DCO_AFTER || param == P_VCF_KEY || param == P_VCF_AFTER || param == P_VCA_AFTER
-           || param == P_ENV_KEY || param == P_BEND_RANGE;
+           || param == P_ENV_KEY;
 }
 
-int aj_apr_value(int param, int value) { return four_bit(param) ? value << 3 : value; }
+int aj_apr_value(int param, int value) { return apr_scaled(param) ? value << 3 : value; }
 
 int aj_from_apr(int param, int apr)
 {
-    int v = four_bit(param) ? apr >> 3 : apr;
+    int v = apr_scaled(param) ? apr >> 3 : apr;
     return v > AJ_PARAM[param].max ? AJ_PARAM[param].max : v;
 }
 

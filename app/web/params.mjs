@@ -60,12 +60,12 @@ const charCode = (c) => { const i = CHARS.indexOf(c); return i < 0 ? 62 : i; };
 
 /* ---------------------------------------------------------------- the APR --- */
 // the APR's order of the parameters (AJ_APR_PARAM: the MKS-50's ALL PARAMETERS), and their values there: the
-// four-bit ones in the top bits of seven
+// five aftertouch/key-follow depths in the top bits of seven; BEND RANGE (5) travels raw, 0-12 semitones
 export const APR_ORDER = [3, 17, 22, 6, 7, 8, 0, 9, 10, 13, 24, 1, 2, 4, 11, 12, 14, 15, 18, 16, 19, 20, 21, 23, 26, 27,
   28, 29, 30, 31, 32, 33, 34, 35, 25, 5];
-const FOUR_BIT = new Set([4, 5, 19, 20, 23, 35]);
-export const aprValue = (i, v) => (FOUR_BIT.has(i) ? v << 3 : v);
-export const fromApr = (i, a) => Math.min(PARAMS[i].max, FOUR_BIT.has(i) ? a >> 3 : a);
+const APR_SCALED = new Set([4, 19, 20, 23, 35]);
+export const aprValue = (i, v) => (APR_SCALED.has(i) ? v << 3 : v);
+export const fromApr = (i, a) => Math.min(PARAMS[i].max, APR_SCALED.has(i) ? a >> 3 : a);
 
 const HEAD = (kind, ch) => [0xf0, 0x41, kind, ch & 15, 0x23, 0x20, 0x01];
 const OWN = [0xf0, 0x7d, 0x44, 0x43];
