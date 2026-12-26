@@ -85,6 +85,10 @@ same; extras saved over SysEx and on ARP's page came back on changing tones and 
 page to a `.calpreset` and back, the same. The flash is erased in windows of 1 ms (`FM1B_ERASE_SLICED`), so a SAVE is not
 heard: no late block in saves with the sequencer running, with six voices held and under the arpeggiator.
 
+**The pitch on an FM-1** (2026-12-26): with the OS ROM 2.5 loaded, 1.1.0 played A4 at 467 Hz, a semitone up; updated to 1.1.1,
+the ROM kept, seven notes from C3 to G5 are within 2 cents of A4 = 442.0 Hz, on the USB recording. Without a ROM, both
+play the same.
+
 ## Ableton Link
 
 GLOBAL's ABLETON LINK turns on the Wi-Fi (fm1-base's own stack: 2.4 GHz, WPA2) and joins Link sessions on the network
@@ -179,4 +183,4 @@ midway and the install run again (it resumed and finished), then installed over 
 
 - The tones of banks C .. H were written by recipe and level-checked on the host; they are still to be voiced by ear on an FM-1.
 - Mono mode and chord memory (the OS's, not DWGS-8000's chord mode) are not modelled.
-- The DCO's pitch scale, the VCA's law and the chorus's depth are models to check against recordings.
+- The VCA's law and the chorus's depth are models to check against recordings.
