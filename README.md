@@ -100,6 +100,8 @@ the host simulator and the layout.
 To [goolkey](https://www.instagram.com/goolkey/) (lo-fi man), who tried DCO-2 with an OS ROM loaded and told us that the whole
 keyboard played a semitone up: fixed in 1.1.1.
 
+To Olaf Bussmann, who found why the editor's Link tab found no networks with ABLETON LINK off: fixed in the online editor.
+
 ## Licence
 
 GPL-3.0-only ([LICENSE](LICENSE)), by Conte Audio Lab. Built on fm1-base (MPL-2.0); [LICENSING.md](LICENSING.md)
